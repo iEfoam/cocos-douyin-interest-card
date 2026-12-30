@@ -109,7 +109,7 @@ export class FrameMeter {
         this.frames=this.updates=this.peak=0
     }
     tick(now,target,phase,painted,sleeping,layered){
-        this.since??=now
+        if(this.since==null)this.since=now
         if(this.last!=null)this.peak=Math.max(this.peak,now-this.last)
         this.last=now
         this.updates++
