@@ -27,3 +27,23 @@
     background: #fff3ce;
     font-weight: bold;
 }
+
+/* PERF_BEGIN */
+.cardgame-meter {
+    position: absolute;
+    display: flex;
+}
+.cardgame-rate {
+    padding: 1px 4px;
+    border-radius: 5px;
+    font-weight: 500;
+}
+.cardgame-detail {
+    display: flex;
+    flex-direction: column;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(19, 45, 45, 0.82);
+}
+.cardgame-line { font-size: 12px; line-height: 18px; color: #ffffff; }
+/* PERF_END */

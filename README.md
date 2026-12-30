@@ -1,35 +1,78 @@
-# 抖音兴趣卡导出 · Creator 3.8
+# Cocos Creator 3.8 · 抖音兴趣卡导出插件
 
-适合以一个 Canvas 为入口、可以用点击操作的 2D 游戏。插件从保存到磁盘的场景、Prefab 和 TypeScript 生成两套页面，分别用于信息流小卡和完整落地页。只依赖原工程、TypeScript 和目标卡的本地工坊模板。
+把一个以 Canvas 为入口的 2D 游戏场景导出到抖音工坊的**信息流小卡**和**完整落地页**。适合主要靠点击操作的游戏。插件读取已保存的场景、Prefab 和脚本，在目标模板中生成 Canvas 2D 运行代码，仅覆盖部分 Creator 功能。建议先用代表性关卡检查兼容性。
 
-## 安装与同步
+**[下载 v0.5.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.5.0/douyin-interest-card-v0.5.0.zip)** · [发行说明与校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.5.0) · [首次接入](#第一次接入) · [注意事项](#安装和导出前请看) · [常见问题](#常见问题)
 
-当前稳定版为 `v0.4.0`。仓库根目录就是 Creator 项目扩展，安装路径固定为 `extensions/douyin-interest-card`。每款游戏单独管理 `card-export.json`、素材和平台模板。不要把游戏配置放进插件目录。
+## 安装和导出前请看
 
-### Git 项目推荐使用 subtree
+- **版本和范围**　支持 Creator 3.8.x，开发与模拟验证使用 3.8.8。多场景切换、3D、物理、骨骼、任意 Shader、分包动态加载等需自行适配。静态检查通过后，仍要用手机测试点击、字体、存档和前后台切换。
+- **准备两个不同目录**　插件装在原 Creator 工程。导出目标是该游戏已绑定的独立工坊模板。每个游戏使用自己的 projectId、模板、UUID 和版本基线，避免素材、存档或版本串用。
+- **先保存再导出**　插件从磁盘读取。导出会写入目标模板的两端首页和运行模块。先提交或保存手工修改，遇到冲突按文件名核对差异，不要直接删除清单或锁文件。
+- **网络和隐私**　离线安装、初始化和兼容性检查不上传资源。执行 `transfer` 将通过指定的官方 CLI 向目标卡上传图片、音效。请确认上传权限和素材授权，勿将登录信息、预览码、转存回执、私有路径或实际 `card-export.json` 提交到公开仓库。
+- **交付边界**　插件只导出本地模板，推送、真机预览、提审和发布各自独立。小卡默认在右下角显示 FPS。公开投放前请决定是否关闭或从导出中移除诊断界面。
+- **输入和进度**　小卡接收宿主确认的点击，依赖滑动的游戏需要准备点击替代操作。落地页支持单指触摸。双端本地存档隔离，跨入口同步和云存档由游戏自己接入。
 
-在游戏仓库根目录操作。需要能读取这个私有仓库，且本机 Git 有 `git subtree`。接入前先提交或妥善保留游戏改动，确认工作区干净、目标目录不存在。以下命令会在游戏当前分支生成本地提交。其他成员拉取游戏后即可使用插件，无需再克隆依赖。
+## 安装
 
-```sh
-git subtree add --prefix=extensions/douyin-interest-card \
-  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.4.0 --squash
+选一种方式即可。公开仓库无需 GitHub 登录。安装前核对下载来源，Release 附件提供 SHA-256 校验值。
+
+下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.5.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.5.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.5.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
+
+### 方法一 · 解压安装
+
+1. 下载上面的专用 ZIP，解压得到 `douyin-interest-card` 文件夹。把整个文件夹放进原工程的 `extensions/`，没有该目录时先创建。GitHub 自动生成的 Source code 压缩包外层目录带版本号，使用时先改名。
+2. 核对目录结构，避免多套一层。
+
+```text
+你的游戏/
+├── assets/
+├── package.json
+└── extensions/
+    └── douyin-interest-card/
+        ├── package.json
+        ├── main.cjs
+        ├── host/
+        ├── lib/
+        └── runtime/
 ```
 
-**升级**时先在[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)选择已验证的标签。把下方的 `v0.4.0` 换成目标标签，仍从游戏根目录执行。未执行更新的游戏会保留原来的版本。
+3. 用 Creator 打开原工程，在扩展管理器中确认该项目扩展已启用。看到「抖音兴趣卡」菜单后进入首次接入步骤。
+
+### 方法二 · 命令安装
+
+适合已安装 Node.js 的用户，建议 Node.js 20 或更新版本。在解压后的 `douyin-interest-card` 文件夹里打开终端，传入游戏根目录。
 
 ```sh
-git subtree pull --prefix=extensions/douyin-interest-card \
-  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.4.0 --squash
+# macOS / Linux
+node install.cjs "/path/to/MyGame"
+```
+
+```powershell
+# Windows PowerShell
+node .\install.cjs "D:\Games\MyGame"
+```
+
+安装脚本只复制运行文件和说明，不修改游戏的 package.json，不安装 npm 依赖。安装目标已存在或 extensions 是链接时会停止。随后回到 Creator 启用扩展。
+
+### 方法三 · Git Subtree
+
+适合需要持续同步的团队。要求本机有 Git Subtree，游戏在 Git 仓库中，工作区干净，目标目录不存在。在**游戏仓库根目录**执行，命令会在当前分支创建本地提交。团队成员拉取游戏后即可使用插件。
+
+```sh
+git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.5.0 --squash
+```
+
+### 升级与回退
+
+- ZIP 或脚本安装的用户先停用扩展并保存项目专用修改，把旧目录移出 extensions，再安装新版。不混用两种安装方式。
+- Subtree 用户查看[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)，把下面的标签换成目标版本。需要回退时选择上次验证过的标签。保留每次 Subtree 合并记录。
+- 重新加载扩展并复测两个入口。切换插件不会恢复已写入的模板，不会重置构建号。工坊模板应单独做版本管理。
+
+```sh
+git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.5.0 --squash
 node -p "require('./extensions/douyin-interest-card/package.json').version"
 ```
-
-重新加载扩展，运行兼容性检查，验证小卡和落地页后再推送游戏分支。需要回退时可将同一条 `subtree pull` 命令的标签改为上次使用的版本。先核对项目配置及已有导出物，回退插件不会恢复模板或回退构建流水号。
-
-已有手工复制的插件时，先比对并保留项目专用修改。首次迁移前将原目录移出目标路径并在游戏仓库单独提交这项变更，再按首次接入添加 subtree。通用修改在本插件仓库维护，游戏专用逻辑放在扩展目录之外。
-
-### 手动安装
-
-登录 GitHub，下载 [v0.4.0 源码 ZIP](https://github.com/iEfoam/cocos-douyin-interest-card/archive/refs/tags/v0.4.0.zip)。解压后将含 `package.json` 的目录改名为 `douyin-interest-card`，放进游戏的 `extensions/`。手动安装不会自动跟随仓库更新。
 
 ## 第一次接入
 
@@ -59,7 +102,7 @@ node -p "require('./extensions/douyin-interest-card/package.json').version"
 - canvas 可以留空，场景中有多个 Canvas 时填写唯一节点名。根节点按设计尺寸等比居中，信息流仅接收点击。依赖滑动的游戏应另做点击操作。落地页支持单指触摸。两个入口按项目 UUID 和页面隔离本机存档。
 - template 是绑定工坊模板的绝对路径或相对项目根的路径。本机路径及私有回执不要提交到公共仓库。projectId 须与模板一致。
 - baseline 填该游戏现有构建和历史上传的最高版本。全新游戏才可用示例基线。菜单与 CLI 共用项目 UUID、持久流水账本和模板回执，每次实际导出取新号。默认账本在用户目录的 `.local/share/codex-game-builds` 下，迁移机器时核对历史版本。
-- policy 可覆盖 [宿主默认值](host/policy.json)。数值必须为正数，画布像素、边长、查询次数和音效并发须为整数。maxDelta 单位秒，其余延迟单位毫秒。fps 控制画布帧回调和定时器的目标频率。font 和 copy 下的文案须非空。
+- policy 可覆盖 [宿主默认值](host/policy.json)。除 fpsDisplay 等另有范围的显示选项外，顶层数值必须为正数，画布像素、边长、查询次数和音效并发须为整数。maxDelta 单位秒，其余延迟单位毫秒。fps 控制画布帧回调和定时器的目标频率。font 和 copy 下的文案须非空。
 - transferIntervalMs 是每次批量转存内两项之间的正整数毫秒间隔。media 可按相对工程路径填写已有回执，每项含 id、hash、url。hash 为源文件 SHA-256，HTTPS URL 路径须含完整卡 ID。手工记录优先，过期时先移除并重新转存。
 
 ## 命令行
@@ -67,6 +110,7 @@ node -p "require('./extensions/douyin-interest-card/package.json').version"
 从游戏根目录运行。建议 Node 20 或以上，CREATOR_TS 指向本机 Creator 自带的 TypeScript 模块目录。编辑器会自动查找。无需向游戏安装 npm 依赖。
 
 ```sh
+# 以下使用 Bash。先按本机实际路径设置 CREATOR_TS 和 INTEREST_CARD_CLI_JS。
 PLUGIN=extensions/douyin-interest-card
 node "$PLUGIN/main.cjs" init
 node "$PLUGIN/main.cjs" check
@@ -79,6 +123,54 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 
 导出写入 `src/` 和 `opencard/src/` 下的首页和 cardgame 模块。写前校验官方清单或上次导出哈希，保护手改文件，拒绝链接和错误卡 ID。写后回读，记录保存在模板 `.tmp/creator-card/export.json`。遇到冲突先保留改动、人工合并，或换同卡干净模板。异常退出遗留 export.lock 时，先确认没有活跃导出并核对文件再处理。
 
+## FPS 显示
+
+v0.5.0 默认在小卡右下角常驻一行浅色读数。点一下展开诊断，再点一次收起。静态场景休眠时的 **0 FPS 表示游戏已经停止请求帧**。持续运行的 update、动画或定时任务仍可能产生帧。读数反映游戏回调频率，无法直接判断屏幕实际呈现、温度或电量。
+
+在游戏根目录的 `card-export.json` 里合并下面的 `policy`，已有设置请保留。只需填写要覆盖的字段。
+
+```json
+{
+  "policy": {
+    "fpsDisplay": {
+      "visible": true,
+      "position": "bottom-right",
+      "offsetX": 7,
+      "offsetY": 6,
+      "fontSize": 10,
+      "color": "#425f59",
+      "backgroundColor": "#ffffff",
+      "opacity": 0.68
+    }
+  }
+}
+```
+
+- `visible` 为布尔值。`position` 支持 `bottom-right`、`bottom-left`、`top-right` 和 `top-left`。距所选角的横纵边距各 0–64 px，字号 9–20 px，颜色使用六位十六进制，透明度 0–1。避免覆盖游戏按钮。
+- `policy.fps` 仍然控制固定目标帧率。`policy.sampleIntervalMs` 控制运行中统计窗口，默认 1000 毫秒。显示层不新增独立定时器或网络上报。
+- 自定义小卡宿主可在持有的 CardSession 实例上动态切换。内置小卡页面已连接第六个参数的报告回调，关闭时回调收到 null。未传回调的实例不创建采样器。下例中 session 指小卡页面持有的实例，游戏脚本中没有这个全局变量。
+
+```ts
+session.setFPS(false)
+session.setFPS(true)
+session.setFPS(true, { position: 'top-left', opacity: 0.5 })
+```
+
+只需默认隐藏时用 `visible: false`。需要在导出物中移除整块浮层、样式和回调时，在启动导出命令前设置环境变量 `GARDEN_DIAGNOSTICS=0`。该构建不能再通过方法打开浮层。取消变量后重新导出即可恢复。
+
+## 常见问题
+
+| 现象 | 排查方式 |
+|:---:|:---:|
+| 没有插件菜单 | 确认路径恰好是 `extensions/douyin-interest-card/package.json`，重新加载项目扩展，查看 Creator 控制台 |
+| 已有配置或安装目录 | 保留已有内容，按升级步骤操作。初始化不会覆盖同名配置 |
+| 找不到 TypeScript | 在 Creator 内执行，或将 `CREATOR_TS` 指向 Creator 自带 TypeScript 模块的绝对路径 |
+| 卡 ID 不匹配、缺少路由或 CustomNavSpace | 检查模板路径、模板类型和绑定，核对 `.dycard/project.json`，不要手工伪造清单 |
+| 媒体未就绪 | 检查项目和素材哈希、CLI 登录及回执。超时先查工坊再决定是否重传 |
+| 导出冲突 | 保存差异，核对上次导出记录和官方同步清单，合并后再导出 |
+| 画面可见但无法滑动 | 在信息流中验证点击路径，滑动手势请在落地页测试 |
+| 扫码仍是旧版 | 检查本次构建号与目标模板，确认工坊同步、构建和预览均已成功 |
+
 ## 能力边界
 
 - 支持 Creator 3.8 常见二维节点、位置缩放旋转、基础 Widget、Sprite 与九宫格、系统字体 Label、透明度、矩形遮罩、基础 Graphics、Button、点击事件和简单进度条。支持 Prefab 根节点位置、名字、激活覆盖。每个实例单独解析引用。
@@ -89,7 +181,7 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 
 ## 离线验证
 
-在插件仓库根目录运行下列命令。先指定可写的隔离 CODEX_BUILD_DIR 和 CREATOR_TS。指定 PLAYWRIGHT_PATH 为 playwright-core 入口时，还会用本机 Chrome 测试双端页面运行模块。测试采用合成场景、隔离版本账本、模拟 CLI 和 Taro 接口，无需真实账号。
+在插件仓库根目录运行下列命令。使用仓库源码运行测试。先指定可写的隔离 CODEX_BUILD_DIR 和 CREATOR_TS。指定 PLAYWRIGHT_PATH 为 playwright-core 入口时，还会用本机 Chrome 测试双端页面运行模块。测试采用合成场景、隔离版本账本、模拟 CLI 和 Taro 接口，无需真实账号。
 
 ```sh
 node test/power.mjs
@@ -100,7 +192,7 @@ node test/smoke.cjs
 
 - 同一轮 Hook 清理后注入相同宿主时复用会话。更换宿主、实际卸载仍清理旧会话，不共享账号或棋局。
 - 派生自组件的脚本可以显式将 `cardUpdatesPaused` 设为 true 冻结 update 和 lateUpdate，默认 false。任务和触摸仍可运行，改回 false 后唤醒。未知脚本不会自动降帧。绘制保留前帧，局部重绘避免因小范围相交把大片静态区域合并重画。
-- 可在开发页将回调作为 CardSession 第六个参数接收 FrameMeter 快照。policy.sampleIntervalMs 为正数，默认 1000 毫秒。首次、休眠和恢复时即时报告，运行时按窗口聚合。fps 表示游戏回调频率，drawFps 表示发生画布提交的帧频率，peak 是该窗口最大回调间隔毫秒数。会话编号仅在本次 JS 环境内有效。无独立轮询或网络上传，默认不安装读数界面。
+- 可在开发页将回调作为 CardSession 第六个参数接收 FrameMeter 快照。policy.sampleIntervalMs 为正数，默认 1000 毫秒。首次、休眠和恢复时即时报告，运行时按窗口聚合。fps 表示游戏回调频率，drawFps 表示发生画布提交的帧频率，peak 是该窗口最大回调间隔毫秒数。会话编号仅在本次 JS 环境内有效。无独立轮询或网络上传，v0.5.0 起内置小卡默认显示读数。
 
 ## 0.3.0 小卡分层与刷新率
 

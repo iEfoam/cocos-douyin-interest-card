@@ -10,6 +10,16 @@
     "maxDelta": 0.1,
     "fps": 60,
     "sampleIntervalMs": 1000,
+    "fpsDisplay": {
+        "visible": true,
+        "position": "bottom-right",
+        "offsetX": 7,
+        "offsetY": 6,
+        "fontSize": 10,
+        "color": "#425f59",
+        "backgroundColor": "#ffffff",
+        "opacity": 0.68
+    },
     "cardBackground": "",
     "copy": {
         "preparing": "正在加载…",

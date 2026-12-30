@@ -7,9 +7,11 @@ export class CardSession {
     generation=0
     binding=new CardBinding()
     constructor(face,data,scripts,policy,notify,report){
-        if(report)this.meter=new FrameMeter(report,policy.sampleIntervalMs)
+        if(report)this.meter=new FrameMeter(report,policy.sampleIntervalMs,policy.fpsDisplay)
         Object.assign(this,{face,data,scripts,policy,notify})
     }
+    // 只改变读数，不唤醒画布。
+    setFPS(visible,options){this.meter?.setFPS(visible,options)}
     attach(api){
         if(this.binding.defer(api,()=>{this.dispose();this.api=undefined})||api===this.api)return
         this.dispose()

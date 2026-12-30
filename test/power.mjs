@@ -115,6 +115,23 @@ class Fixture {
         meter.tick(90000,120,'操作',true,false,true)
         assert.equal(rows[3].peak,0)
         assert.equal(rows[3].reason,'触摸')
+        const defaults=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
+        const reports=[]
+        const display=new FrameMeter(row=>reports.push(row),1000,defaults.fpsDisplay)
+        display.mount(true)
+        display.tick(0,60,'休眠',true,true,false)
+        assert.equal(reports[0].view.position,'bottom-right')
+        display.setFPS(false)
+        display.tick(100,60,'休眠',false,true,false)
+        assert.deepEqual(reports.slice(1),[null])
+        display.setFPS(true,{position:'top-left',opacity:0.45})
+        assert.equal(reports[2].view.opacity,0.45)
+        assert.equal(reports[2].fps,0)
+        assert.equal(reports[2].wakes,1)
+        assert.throws(()=>display.setFPS(true,{position:'center'}))
+        display.wake('触摸')
+        display.tick(60000,60,'触摸',true,false,false)
+        assert.equal(reports[3].peak,0)
     }
     adaptive(){
         const policy={standard:60,preferred:120,probeMs:500,enterHz:114,exitHz:105,

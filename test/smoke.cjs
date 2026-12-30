@@ -12,7 +12,6 @@ class Smoke {
         fs.writeFileSync(dest,typeof data==='string'?data:JSON.stringify(data))
     }
     fixture(){
-        fs.cpSync(path.resolve(__dirname,'..'),this.plugin,{recursive:true,filter:file=>path.basename(file)!=='.git'})
         this.put('package.json',{creator:{version:'3.8.8'},uuid:'fixture',name:'Counter',version:'1.0.3'})
         this.put('assets/Counter.ts.meta',{uuid:'523d5c36-697c-4340-83f3-5956566c1224'})
         this.put('assets/helpers/index.ts','export const increment = (v:number) => v+1')
@@ -51,6 +50,11 @@ export class Counter extends Component {
         this.put('assets/pixel.png.meta',{uuid:'picture',subMetas:{frame:{uuid:'picture@frame',importer:'sprite-frame',
             userData:{rawWidth:1,rawHeight:1,width:1,height:1,trimX:0,trimY:0,imageUuidOrDatabaseUri:'picture'}}}})
         this.put('assets/pixel.png','fixture')
+        const install=()=>spawnSync(process.execPath,[path.resolve(__dirname,'../install.cjs'),this.root],{encoding:'utf8'})
+        const installed=install()
+        assert.equal(installed.status,0,installed.stderr)
+        assert.match(install().stderr,/插件目录已存在/)
+        assert.equal(fs.existsSync(this.plugin+'/test'),false)
         const init=spawnSync(process.execPath,[path.join(this.plugin,'main.cjs'),'init'],{cwd:this.root,encoding:'utf8'})
         assert.equal(init.status,0,init.stderr)
         this.config=require(path.join(this.root,'card-export.json'))
@@ -63,6 +67,12 @@ export class Counter extends Component {
         for(const dir of ['src','opencard/src'])this.put('template/'+dir+'/app.config.ts',"export default defineAppConfig({pages:['pages/index/index']})")
     }
     check(){
+        const page=require(this.plugin+'/lib/card-page.cjs')
+        assert.equal(page.display({visible:false}).visible,false)
+        assert.equal(page.display({opacity:0.5}).position,'bottom-right')
+        assert.throws(()=>page.display({offsetX:-1}))
+        assert.doesNotMatch(page.render('tsx',false),/reportFPS|cardgame-meter|FrameSample/)
+        assert.doesNotMatch(page.render('css',false),/cardgame-meter/)
         const Exporter=require(this.plugin+'/lib/exporter.cjs')
         const run=action=>new Exporter(this.root,ts,this.root+'/ledger').run(action)
         global.Editor={Project:{path:this.root}}
@@ -104,6 +114,11 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         for(const dir of ['src','opencard/src']){
             const name=dir+'/pages/index/index.tsx'
             const body=fs.readFileSync(path.join(this.app,name),'utf8')
+            const card=dir==='opencard/src'
+            assert.equal(body.includes('cardgame-meter'),card)
+            const view=JSON.parse(fs.readFileSync(path.join(this.app,dir,'cardgame/host/policy.json'))).fpsDisplay
+            assert.equal(view.visible,true)
+            assert.equal(view.position,'bottom-right')
             const parsed=ts.transpileModule(body,{fileName:name,compilerOptions:{jsx:ts.JsxEmit.React},reportDiagnostics:true})
             assert.deepEqual(parsed.diagnostics,[])
             const data=require(path.join(this.app,dir,'cardgame/data.json'))

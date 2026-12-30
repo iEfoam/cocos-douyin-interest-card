@@ -91,10 +91,31 @@ export class FrameMeter {
     updates=0
     frames=0
     peak=0
-    constructor(report,intervalMs){
+    constructor(report,intervalMs,view){
         if(!Number.isFinite(intervalMs)||intervalMs<=0)throw Error('采样间隔须为正毫秒数')
         this.report=report
         this.intervalMs=intervalMs
+        if(view)this.setFPS(view.visible,view)
+    }
+    setFPS(visible,options={}){
+        const view={...this.view,...options,visible}
+        const {position,offsetX,offsetY,fontSize,color,backgroundColor,opacity}=view
+        if(typeof visible!=='boolean'||!['bottom-right','bottom-left','top-right','top-left'].includes(position)||
+            ![offsetX,offsetY].every(n=>Number.isFinite(n)&&n>=0&&n<=64)||
+            !Number.isFinite(fontSize)||fontSize<9||fontSize>20||
+            !Number.isFinite(opacity)||opacity<0||opacity>1||
+            ![color,backgroundColor].every(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)))
+            throw Error('FPS 显示配置无效')
+        const previous=this.view
+        this.view=view
+        if(!previous)return
+        if(visible!==previous.visible)this.resetWindow()
+        if(!visible){
+            if(previous.visible)this.publish(null)
+        }else if(this.latest)this.publish({...this.latest,view})
+    }
+    publish(row){
+        try{this.report(row)}catch{/* 诊断接收端异常不能中断游戏 */}
     }
     mount(created){
         this.mounts++
@@ -104,11 +125,17 @@ export class FrameMeter {
     wake(reason){
         this.reason=reason
         this.wakes++
+        this.latest=undefined
+        this.resetWindow()
+    }
+    resetWindow(){
         this.sent=false
         this.since=this.last=undefined
         this.frames=this.updates=this.peak=0
     }
     tick(now,target,phase,painted,sleeping,layered){
+        // 隐藏时跳过连续采样。保留最后的休眠快照，方便停帧后立即显示。
+        if(this.view?.visible===false&&!sleeping){this.latest=undefined;return}
         if(this.since==null)this.since=now
         if(this.last!=null)this.peak=Math.max(this.peak,now-this.last)
         this.last=now
@@ -124,6 +151,8 @@ export class FrameMeter {
             peak:this.peak,sleeping}
         this.since=now
         this.frames=this.updates=this.peak=0
-        try{this.report(row)}catch{/* 诊断接收端异常不能中断游戏 */}
+        this.latest=row
+        if(!this.view)this.publish(row)
+        else if(this.view.visible)this.publish({...row,view:this.view})
     }
 }
