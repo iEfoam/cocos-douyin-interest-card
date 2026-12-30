@@ -1,0 +1,11 @@
+.DS_Store
+.codex-work
+.codex-work.migrated-*
+node_modules/
+*.log
+*.zip
+.env
+.env.*
+.dycard/
+.tmp/
+card-export.json

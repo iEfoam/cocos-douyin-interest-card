@@ -2,9 +2,38 @@
 
 适合以一个 Canvas 为入口、可以用点击操作的 2D 游戏。插件从保存到磁盘的场景、Prefab 和 TypeScript 生成两套页面，分别用于信息流小卡和完整落地页。只依赖原工程、TypeScript 和目标卡的本地工坊模板。
 
+## 安装与同步
+
+当前稳定版为 `v0.2.0`。仓库根目录就是 Creator 项目扩展，安装路径固定为 `extensions/douyin-interest-card`。每款游戏单独管理 `card-export.json`、素材和平台模板。不要把游戏配置放进插件目录。
+
+### Git 项目推荐使用 subtree
+
+在游戏仓库根目录操作。需要能读取这个私有仓库，且本机 Git 有 `git subtree`。接入前先提交或妥善保留游戏改动，确认工作区干净、目标目录不存在。以下命令会在游戏当前分支生成本地提交。其他成员拉取游戏后即可使用插件，无需再克隆依赖。
+
+```sh
+git subtree add --prefix=extensions/douyin-interest-card \
+  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.2.0 --squash
+```
+
+**升级**时先在[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)选择已验证的标签。把下方的 `v0.2.0` 换成目标标签，仍从游戏根目录执行。未执行更新的游戏会保留原来的版本。
+
+```sh
+git subtree pull --prefix=extensions/douyin-interest-card \
+  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.2.0 --squash
+node -p "require('./extensions/douyin-interest-card/package.json').version"
+```
+
+重新加载扩展，运行兼容性检查，验证小卡和落地页后再推送游戏分支。需要回退时可将同一条 `subtree pull` 命令的标签改为上次使用的版本。先核对项目配置及已有导出物，回退插件不会恢复模板或回退构建流水号。
+
+已有手工复制的插件时，先比对并保留项目专用修改。首次迁移前将原目录移出目标路径并在游戏仓库单独提交这项变更，再按首次接入添加 subtree。通用修改在本插件仓库维护，游戏专用逻辑放在扩展目录之外。
+
+### 手动安装
+
+登录 GitHub，下载 [v0.2.0 源码 ZIP](https://github.com/iEfoam/cocos-douyin-interest-card/archive/refs/tags/v0.2.0.zip)。解压后将含 `package.json` 的目录改名为 `douyin-interest-card`，放进游戏的 `extensions/`。手动安装不会自动跟随仓库更新。
+
 ## 第一次接入
 
-1. 解压后将整个 `douyin-interest-card` 目录放进目标游戏的 `extensions/`。确认 `extensions/douyin-interest-card/package.json` 存在。重新打开原工程，在扩展管理器中启用项目扩展。
+1. 确认 `extensions/douyin-interest-card/package.json` 存在。重新打开原工程，在扩展管理器中启用项目扩展。
 2. 保存场景。用「抖音兴趣卡 → 初始化配置」生成项目根的 `card-export.json`。如果已有文件，插件会拒绝覆盖。多个场景时从控制台列出的路径选一个填入 scene。
 3. 「抖音兴趣卡 → 检查兼容性」列出脚本、媒体和哈希。未绑定工坊也可先检查场景。遇到错误按节点名或脚本路径修正后再运行。检查不会上传、写模板或取构建号。
 4. 为该游戏准备独立、已绑定的官方游戏模板。填写配置中的 projectId、template、baseline。目标模板必须含 `.dycard/project.json`、`.dycard/manifest.json`、双端 `pages/index/index` 路由和 `src/components/custom-nav-space.tsx`。请勿把不同游戏指向同一张卡。
@@ -30,7 +59,7 @@
 - canvas 可以留空，场景中有多个 Canvas 时填写唯一节点名。根节点按设计尺寸等比居中，信息流仅接收点击。依赖滑动的游戏应另做点击操作。落地页支持单指触摸。两个入口按项目 UUID 和页面隔离本机存档。
 - template 是绑定工坊模板的绝对路径或相对项目根的路径。本机路径及私有回执不要提交到公共仓库。projectId 须与模板一致。
 - baseline 填该游戏现有构建和历史上传的最高版本。全新游戏才可用示例基线。菜单与 CLI 共用项目 UUID、持久流水账本和模板回执，每次实际导出取新号。默认账本在用户目录的 `.local/share/codex-game-builds` 下，迁移机器时核对历史版本。
-- policy 可覆盖 [宿主默认值](host/policy.json)。数值必须为正数，画布像素、边长、查询次数和音效并发须为整数。maxDelta 单位秒，其余延迟单位毫秒。fps 是没有画布帧回调时的定时器频率。font 和 copy 下的文案须非空。
+- policy 可覆盖 [宿主默认值](host/policy.json)。数值必须为正数，画布像素、边长、查询次数和音效并发须为整数。maxDelta 单位秒，其余延迟单位毫秒。fps 控制画布帧回调和定时器的目标频率。font 和 copy 下的文案须非空。
 - transferIntervalMs 是每次批量转存内两项之间的正整数毫秒间隔。media 可按相对工程路径填写已有回执，每项含 id、hash、url。hash 为源文件 SHA-256，HTTPS URL 路径须含完整卡 ID。手工记录优先，过期时先移除并重新转存。
 
 ## 命令行
@@ -60,7 +89,12 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 
 ## 离线验证
 
-运行 `node extensions/douyin-interest-card/test/smoke.cjs`。先指定可写的隔离 CODEX_BUILD_DIR 和 CREATOR_TS。指定 PLAYWRIGHT_PATH 为 playwright-core 入口时，还会用本机 Chrome 测试双端页面运行模块。测试采用合成场景、隔离版本账本、模拟 CLI 和 Taro 接口，无需真实账号。
+在插件仓库根目录运行下列命令。先指定可写的隔离 CODEX_BUILD_DIR 和 CREATOR_TS。指定 PLAYWRIGHT_PATH 为 playwright-core 入口时，还会用本机 Chrome 测试双端页面运行模块。测试采用合成场景、隔离版本账本、模拟 CLI 和 Taro 接口，无需真实账号。
+
+```sh
+node test/power.mjs
+node test/smoke.cjs
+```
 
 ## 0.2.0 调度及渲染
 
