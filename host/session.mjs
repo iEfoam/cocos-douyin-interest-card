@@ -1,4 +1,5 @@
 // React 生命周期与 Taro 画布之间的桥接。迟到的查询结果不能重启隐藏页面。
+import {FrameDamage} from '../runtime/damage.mjs'
 import {FrameClock} from './clock.mjs'
 import {Player} from '../runtime/player.mjs'
 import {CardStorage,CardAtlas,CardEffects} from './resources.mjs'
@@ -28,19 +29,21 @@ export class CardSession {
         try{
             const q=this.api.createSelectorQuery()
             q.select('#cardgame').fields({node:true,rect:true,size:true})
+            if(this.face&&this.policy.cardBackground&&attempt===0)q.select('#cardbase').fields({node:true,size:true})
             q.exec(rows=>{
                 const rect=rows?.[0]
                 if(token!==this.generation||this.playing||!rect?.node||!(rect.width>0&&rect.height>0))return
                 clearTimeout(this.timer)
                 this.playing=true
-                try{this.mount(rect);this.frame(token)}catch(error){this.fail(error)}
+                try{this.mount(rect,rows[1]);this.frame(token)}catch(error){this.fail(error)}
             })
         }catch(error){this.fail(error)}
     }
-    mount(rect){
+    mount(rect,base){
         this.rect=rect
         this.nativeFrame=!!(rect.node.requestAnimationFrame&&rect.node.cancelAnimationFrame)
-        this.clock=new FrameClock({standard:this.policy.fps,preferred:this.policy.fps},this.nativeFrame)
+        this.globalFrame=typeof requestAnimationFrame==='function'&&typeof cancelAnimationFrame==='function'
+        this.clock=new FrameClock(this.policy.refresh??{standard:this.policy.fps,preferred:this.policy.fps},this.nativeFrame||this.globalFrame)
         const {node,width,height}=rect,{api,policy}=this
         const info=api.getSystemInfoSync?.()??{}
         const pixelRatio=Math.min(Math.max(info.pixelRatio||1,info.devicePixelRatio||1),
@@ -48,6 +51,8 @@ export class CardSession {
         node.width=Math.round(width*pixelRatio)
         node.height=Math.round(height*pixelRatio)
         const size={width,height,pixelRatio,ctx:node.getContext('2d')}
+        size.background=this.face&&policy.cardBackground
+        size.backdrop=size.background?FrameDamage.pair(rect,base,node.width,node.height,size.ctx):undefined
         if(this.player&&this.canvas===node){
             Object.assign(this.player.host,size)
             this.player.paint.ctx=size.ctx

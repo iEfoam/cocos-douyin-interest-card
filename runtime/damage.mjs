@@ -21,6 +21,17 @@ class VisualState {
 }
 
 export class FrameDamage {
+    // 第二层只在尺寸、节点和上下文都独立时启用。主画布承担全部输入。
+    static pair(rect,base,width,height,front){
+        if(!base?.node||base.node===rect.node||rect.width!==base.width||rect.height!==base.height)return
+        try{
+            const ctx=base.node.getContext('2d')
+            if(!ctx||ctx===front||typeof ctx.clearRect!=='function')return
+            base.node.width=width
+            base.node.height=height
+            if(base.node.width===width&&base.node.height===height)return ctx
+        }catch{/* 不支持第二层的宿主继续单画布绘制 */}
+    }
     rows=new Map()
     regions=[]
     epoch=0
@@ -100,9 +111,9 @@ export class FrameDamage {
     }
     visible(node){
         const row=this.rows.get(node)
-        if(!row||row.unbounded)return true
+        if(!row||row.unbounded||this.full)return true
         if(!row.intersects(this))return false
-        if(this.full||this.count===1)return true
+        if(this.count===1)return true
         for(let i=0;i<this.count;i++)if(row.intersects(this.regions[i]))return true
         return false
     }

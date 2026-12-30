@@ -147,6 +147,7 @@ export class Player {
     }
     resize(w,h){
         this.damage.reset()
+        this.baseDamage?.reset()
         const {width,height}=this.design
         this.scale=Math.min(w/width,h/height)
         this.x=(w-width*this.scale)/2
@@ -194,8 +195,36 @@ export class Player {
         }
         for(const c of this.running)c.lateUpdate?.(dt)
         const {pixelRatio,width,height,atlas}=this.host
-        this.paint.present(this.damage,this.root,Math.round(width*pixelRatio),Math.round(height*pixelRatio),
-            pixelRatio*this.scale,pixelRatio*this.scale,pixelRatio*this.x,pixelRatio*this.y,atlas.revision)
+        const {paint,root,host}=this,w=Math.round(width*pixelRatio),h=Math.round(height*pixelRatio)
+        const k=pixelRatio*this.scale,x=pixelRatio*this.x,y=pixelRatio*this.y
+        const first=root.children[0]
+        // 仅把原绘制顺序的第一棵子树放到底层，根本身含绘制或遮罩时不能跨层。
+        if(host.backdrop&&first?.name===host.background&&!root.getComponent(display.Sprite)&&
+            !root.getComponent(nodes.Label)&&!root.getComponent(display.Graphics)&&!root.getComponent(display.Mask)){
+            if(this.bottom!==first){
+                this.bottom=first
+                this.baseDamage=new FrameDamage()
+                this.basePath=new Map([[root,[first]]])
+                this.baseNodes=new Set([first])
+                this.damage.reset()
+            }
+            try{
+                paint.ctx=host.backdrop
+                paint.branches=this.basePath
+                paint.present(this.baseDamage,root,w,h,k,k,x,y,atlas.revision)
+                paint.exclude=this.baseNodes
+            }catch{
+                host.backdrop=undefined
+                this.damage.reset()
+            }finally{paint.ctx=host.ctx;paint.branches=undefined}
+        }
+        if(this.bottom&&!paint.exclude){
+            this.bottom=this.basePath=this.baseNodes=this.baseDamage=undefined
+            this.damage.reset()
+            host.backdrop?.clearRect(0,0,w,h)
+        }
+        try{paint.present(this.damage,root,w,h,k,k,x,y,atlas.revision)}
+        finally{paint.exclude=undefined}
     }
     // 未知脚本不能跳过逻辑更新。只有定时任务时，直接睡到下一个期限。
     delay(){

@@ -23,6 +23,7 @@ export default function IndexPage() {
     return (
         <View className="widget-root">
             <View className="widget-body" __lynx_timing_flag="__lynx_timing_actual_fmp">
+                {!!policy.cardBackground && <Canvas id="cardbase" type="2d" className="cardgame-base" />}
                 <Canvas id="cardgame" type="2d" className="cardgame-canvas"
                     onClick={event => session.click(event)} />
                 {!!message && <View className="cardgame-notice" onClick={() => session.retry()}>

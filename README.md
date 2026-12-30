@@ -4,7 +4,7 @@
 
 ## 安装与同步
 
-当前稳定版为 `v0.2.0`。仓库根目录就是 Creator 项目扩展，安装路径固定为 `extensions/douyin-interest-card`。每款游戏单独管理 `card-export.json`、素材和平台模板。不要把游戏配置放进插件目录。
+当前稳定版为 `v0.3.0`。仓库根目录就是 Creator 项目扩展，安装路径固定为 `extensions/douyin-interest-card`。每款游戏单独管理 `card-export.json`、素材和平台模板。不要把游戏配置放进插件目录。
 
 ### Git 项目推荐使用 subtree
 
@@ -12,14 +12,14 @@
 
 ```sh
 git subtree add --prefix=extensions/douyin-interest-card \
-  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.2.0 --squash
+  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.3.0 --squash
 ```
 
-**升级**时先在[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)选择已验证的标签。把下方的 `v0.2.0` 换成目标标签，仍从游戏根目录执行。未执行更新的游戏会保留原来的版本。
+**升级**时先在[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)选择已验证的标签。把下方的 `v0.3.0` 换成目标标签，仍从游戏根目录执行。未执行更新的游戏会保留原来的版本。
 
 ```sh
 git subtree pull --prefix=extensions/douyin-interest-card \
-  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.2.0 --squash
+  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.3.0 --squash
 node -p "require('./extensions/douyin-interest-card/package.json').version"
 ```
 
@@ -29,7 +29,7 @@ node -p "require('./extensions/douyin-interest-card/package.json').version"
 
 ### 手动安装
 
-登录 GitHub，下载 [v0.2.0 源码 ZIP](https://github.com/iEfoam/cocos-douyin-interest-card/archive/refs/tags/v0.2.0.zip)。解压后将含 `package.json` 的目录改名为 `douyin-interest-card`，放进游戏的 `extensions/`。手动安装不会自动跟随仓库更新。
+登录 GitHub，下载 [v0.3.0 源码 ZIP](https://github.com/iEfoam/cocos-douyin-interest-card/archive/refs/tags/v0.3.0.zip)。解压后将含 `package.json` 的目录改名为 `douyin-interest-card`，放进游戏的 `extensions/`。手动安装不会自动跟随仓库更新。
 
 ## 第一次接入
 
@@ -95,6 +95,12 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 node test/power.mjs
 node test/smoke.cjs
 ```
+
+## 0.3.0 小卡分层与刷新率
+
+- 可将 policy.cardBackground 设为 Canvas 的第一个子节点名称，默认空字符串关闭。背景子树按原顺序绘制，有变化时刷新，输入仍交给上层。节点改序、根节点自身绘图、第二层尺寸不符或不可用时退回单层。两层都用完整像素比，额外占用一张同尺寸画布。自定义宿主可复用 FrameDamage.pair 并自行指定安全的底层节点。
+- 默认沿用固定 fps。自适应项目可指定 `"refresh":{"standard":60,"preferred":120,"probeMs":500,"enterHz":114,"exitHz":105,"middle":{"fps":90,"enterHz":86,"exitHz":78}}`。单位为 Hz 和毫秒，探测周期须为正。各档退出阈值大于前档目标且小于进入阈值，进入阈值不超过该档目标。middle 可省略，定时器使用 standard。点击唤醒后重新探测，静止和隐藏仍按原策略停帧。
+- 局部回放先排除不相交叶节点。节点扫描继续校验纹理、材质和变换，保持裁剪和原动画时间。升级后请按实际宿主复核画布叠放、透明度、触点、温升和呈现节奏。
 
 ## 0.2.0 调度及渲染
 

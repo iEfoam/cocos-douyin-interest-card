@@ -9,6 +9,7 @@
     "queryTries": 12,
     "maxDelta": 0.1,
     "fps": 60,
+    "cardBackground": "",
     "copy": {
         "preparing": "正在加载…",
         "retry": "加载失败，点此重试"

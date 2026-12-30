@@ -140,6 +140,9 @@ export class CanvasRenderer {
     draw(n,tx=0,ty=0,sx=1,sy=1){
         if(!n.active||!n.isValid)return
         if(this.exclude?.has(n))return
+        // scan 已保活全部纹理。无相交区域的叶子可在组件查找、矩阵和材质运算前返回。
+        const leaf=this.damage&&!n.children.length
+        if(leaf&&!this.damage.visible(n))return
         const c=this.ctx,b=n.box,opacity=n.getComponent(UIOpacity)?.opacity??255
         if(!opacity||!n.scale.x||!n.scale.y)return
         const sp=n.getComponent(Sprite),label=n.getComponent(Label)
@@ -173,7 +176,7 @@ export class CanvasRenderer {
             }else if(g?.enabled&&g.ops.length&&g.mode==='stroke'){
                 g.trace(c);c.strokeStyle=g.strokeColor.css;c.lineWidth=g.lineWidth;c.stroke()
             }
-            if((frame||label)&&(!this.damage||this.damage.visible(n))){
+            if((frame||label)&&(leaf||!this.damage||this.damage.visible(n))){
                 if(frame&&w>0&&h>0)this.sprite(sp,x,y,w,h)
                 if(label?.enabled&&label.string)this.label(label,x,y,w,h)
             }

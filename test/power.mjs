@@ -1,6 +1,8 @@
 // 离线驱动真实宿主，不依赖浏览器刷新率。模拟时钟只验证调度与绘制次数。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {FrameClock} from '../host/clock.mjs'
+import {FrameDamage} from '../runtime/damage.mjs'
 import {CardSession} from '../host/session.mjs'
 import {CardAtlas} from '../host/resources.mjs'
 import {Node,UITransform,Label} from '../runtime/nodes.mjs'
@@ -83,6 +85,34 @@ class Fixture {
         assert.equal(this.pending.size,0)
         console.log({hz,staticRedraws:0,updates:measured,unchangedRedraws:0})
     }
+    adaptive(){
+        const policy={standard:60,preferred:120,probeMs:500,enterHz:114,exitHz:105,
+            middle:{fps:90,enterHz:86,exitHz:78}}
+        const clock=new FrameClock(policy,true)
+        let now=0
+        clock.advance(0)
+        for(const hz of [120,60,90,120,90,60]){
+            const start=now
+            for(let i=1;i<=hz*2;i++){
+                now=start+Math.round(i*1000/hz)
+                const due=clock.due(now)
+                if(i>hz){assert.equal(clock.fps,hz);assert.ok(due)}
+                if(due)clock.advance(now)
+            }
+        }
+        clock.reset(now+60000)
+        assert.equal(clock.fps,120)
+        assert.ok(clock.due(now+60001))
+        assert.equal(new FrameClock(policy,false).fps,60)
+    }
+    layers(){
+        const front=this.canvas.getContext(),rect={node:this.canvas,width:375,height:812}
+        const base={...rect,node:{getContext:()=>this.canvas.getContext()}}
+        assert.ok(FrameDamage.pair(rect,base,1125,2436,front))
+        for(const other of [undefined,rect,{...base,width:374},{...rect,node:{getContext:()=>front}},
+            {...rect,node:{getContext(){throw Error('第二层不可用')}}}])
+            assert.equal(FrameDamage.pair(rect,other,1125,2436,front),undefined)
+    }
     atlas(){
         const images=[]
         const a=new CardAtlas({createImage(){const image={};images.push(image);return image}},
@@ -104,6 +134,8 @@ try{
         const f=new Fixture()
         Date.now=()=>f.now
         f.run(hz)
+        f.adaptive()
+        f.layers()
         f.atlas()
     }
 }finally{Date.now=original}

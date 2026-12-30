@@ -12,6 +12,8 @@
     background: #fff;
 }
 .widget-body { position: relative; }
+.cardgame-base { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.cardgame-canvas { position: relative; }
 .cardgame-notice {
     position: absolute;
     left: 0;

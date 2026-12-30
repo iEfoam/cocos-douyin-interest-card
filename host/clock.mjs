@@ -15,8 +15,13 @@ export class FrameClock {
             const elapsed=now-this.since
             if(elapsed>=probeMs){
                 const hz=1000*this.count/elapsed
-                if(hz>=enterHz)this.fps=preferred
-                else if(hz<exitHz)this.fps=standard
+                // 已知中间档直接跟随原生节拍，避免 90 Hz 上按 60 FPS 交替等一帧和两帧。
+                const {middle}=this.config
+                const previous=this.fps
+                if(hz>=enterHz||previous===preferred&&hz>=exitHz)this.fps=preferred
+                else if(middle&&(hz>=middle.enterHz||previous===middle.fps&&hz>=middle.exitHz))this.fps=middle.fps
+                else this.fps=standard
+                if(previous!==this.fps)this.next=now
                 // 设备回调本身已不超过目标时，上一帧晚到不应使下一帧再被跳过。
                 this.aligned=Math.round(hz)<=this.fps
                 this.since=now
@@ -52,6 +57,9 @@ export class FrameClock {
         owner.cancelFrame=cancel
     }
     reset(now){
+        // 唤醒时清除休眠前的探测结果。重新探测期间允许新设备按首选频率响应。
+        this.aligned=false
+        this.fps=this.vsync?this.config.preferred:this.config.standard
         this.since=undefined
         this.count=0
         this.next=now

@@ -12,7 +12,7 @@ class Smoke {
         fs.writeFileSync(dest,typeof data==='string'?data:JSON.stringify(data))
     }
     fixture(){
-        fs.cpSync(path.resolve(__dirname,'..'),this.plugin,{recursive:true})
+        fs.cpSync(path.resolve(__dirname,'..'),this.plugin,{recursive:true,filter:file=>path.basename(file)!=='.git'})
         this.put('package.json',{creator:{version:'3.8.8'},uuid:'fixture',name:'Counter',version:'1.0.3'})
         this.put('assets/Counter.ts.meta',{uuid:'523d5c36-697c-4340-83f3-5956566c1224'})
         this.put('assets/helpers/index.ts','export const increment = (v:number) => v+1')
@@ -55,7 +55,7 @@ export class Counter extends Component {
         assert.equal(init.status,0,init.stderr)
         this.config=require(path.join(this.root,'card-export.json'))
         assert.equal(this.config.scene,'assets/Play.scene')
-        Object.assign(this.config,{projectId:'test-card',template:'template',baseline:'1.0.8'})
+        Object.assign(this.config,{policy:{cardBackground:'Tap'},projectId:'test-card',template:'template',baseline:'1.0.8'})
         this.put('card-export.json',this.config)
         this.put('template/.dycard/project.json',{projectId:'test-card'})
         this.put('template/.dycard/manifest.json',{files:{}})
@@ -136,20 +136,24 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                     const {scripts}=await import(base+'scripts.js')
                     const data=await (await fetch(base+'data.json')).json()
                     const policy=await (await fetch(base+'host/policy.json')).json()
-                    const node=document.querySelector('canvas')
+                    const node=document.querySelector('canvas'),back=node.cloneNode()
                     node.createImage=()=>new Image()
                     const pixel=document.createElement('canvas')
                     pixel.width=pixel.height=1
                     pixel.getContext('2d').fillRect(0,0,1,1)
                     data.media[0].url=pixel.toDataURL()
                     const api={getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),
-                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height:640,left:12,top:20}])}})}
+                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height:640,left:12,top:20},{node:back,width:360,height:640}])}})}
                     let ready
                     const wait=new Promise(resolve=>ready=resolve)
                     const s=new CardSession(face,data,scripts,policy,msg=>ready(msg))
                     s.attach(api);s.ready();s.show()
                     if(await Promise.race([wait,new Promise(resolve=>setTimeout(()=>resolve('timeout'),2500))]))throw Error('首帧失败')
                     const alpha=node.getContext('2d').getImageData(120,200,1,1).data[3]
+                    if(face){
+                        if(s.player.bottom?.name!=='Tap'||!s.player.host.backdrop)throw Error('底层未启用')
+                        if(!back.getContext('2d').getImageData(100,275,160,90).data.some(v=>v))throw Error('底层未呈现')
+                    }
                     if(face)s.click({detail:{x:192,y:340}})
                     else for(const type of ['start','end'])s.touch(type,{changedTouches:[{x:180,y:320}]})
                     s.hide();s.show()
