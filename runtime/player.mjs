@@ -70,7 +70,7 @@ export class Player {
     }
     watchComponent(c){
         if(this.observed.has(c))return
-        const keys=['enabled']
+        const keys=['enabled','cardUpdatesPaused']
         if(c instanceof nodes.UITransform)keys.push('width','height','anchorX','anchorY')
         if(c instanceof nodes.UIOpacity)keys.push('opacity')
         if(c instanceof nodes.Label)keys.push('string','fontSize','lineHeight','color','outlineColor','outlineWidth','horizontalAlign','enableOutline')
@@ -191,9 +191,9 @@ export class Player {
         for(const c of this.running){
             if(!this.started.has(c)){this.started.add(c);c.start?.()}
             c.step(timerDelta,this.host.now)
-            c.update?.(dt)
+            if(!c.cardUpdatesPaused)c.update?.(dt)
         }
-        for(const c of this.running)c.lateUpdate?.(dt)
+        for(const c of this.running)if(!c.cardUpdatesPaused)c.lateUpdate?.(dt)
         const {pixelRatio,width,height,atlas}=this.host
         const {paint,root,host}=this,w=Math.round(width*pixelRatio),h=Math.round(height*pixelRatio)
         const k=pixelRatio*this.scale,x=pixelRatio*this.x,y=pixelRatio*this.y
@@ -230,7 +230,7 @@ export class Player {
     delay(){
         let left=Infinity
         for(const c of this.running){
-            if(c.update||c.lateUpdate)return 0
+            if(!c.cardUpdatesPaused&&(c.update||c.lateUpdate))return 0
             for(const task of c.tasks)left=Math.min(left,task.left)
         }
         return Math.max(0,left)

@@ -1,15 +1,17 @@
 // React 生命周期与 Taro 画布之间的桥接。迟到的查询结果不能重启隐藏页面。
 import {FrameDamage} from '../runtime/damage.mjs'
-import {FrameClock} from './clock.mjs'
+import {FrameClock,CardBinding,FrameMeter} from './clock.mjs'
 import {Player} from '../runtime/player.mjs'
 import {CardStorage,CardAtlas,CardEffects} from './resources.mjs'
 export class CardSession {
     generation=0
-    constructor(face,data,scripts,policy,notify){
+    binding=new CardBinding()
+    constructor(face,data,scripts,policy,notify,report){
+        if(report)this.meter=new FrameMeter(report,policy.sampleIntervalMs)
         Object.assign(this,{face,data,scripts,policy,notify})
     }
     attach(api){
-        if(api===this.api)return
+        if(this.binding.defer(api,()=>{this.dispose();this.api=undefined})||api===this.api)return
         this.dispose()
         this.api=api
         this.start()
@@ -53,6 +55,7 @@ export class CardSession {
         const size={width,height,pixelRatio,ctx:node.getContext('2d')}
         size.background=this.face&&policy.cardBackground
         size.backdrop=size.background?FrameDamage.pair(rect,base,node.width,node.height,size.ctx):undefined
+        this.meter?.mount(!this.player||this.canvas!==node)
         if(this.player&&this.canvas===node){
             Object.assign(this.player.host,size)
             this.player.paint.ctx=size.ctx
@@ -70,10 +73,11 @@ export class CardSession {
         this.player.events.emit('show')
     }
     // 静态页无待执行帧。输入、属性变动和资源完成合并到同一个回调。
-    wake(){
+    wake(reason='变更'){
         if(!this.playing||!this.player||this.cancelFrame)return
         if(this.drawing){this.changed=true;return}
         clearTimeout(this.timer)
+        this.meter?.wake(reason)
         this.clock.reset(Date.now())
         this.clock.request(this.canvas,this.generation,this)
     }
@@ -86,6 +90,7 @@ export class CardSession {
             this.atlas.begin()
             const elapsed=Math.max(0,now-(this.last??now))/1000
             this.player.host.now=now
+            const passes=this.player.paint.passes
             this.player.frame(Math.min(this.policy.maxDelta,elapsed),this.sleeping?elapsed:Math.min(this.policy.maxDelta,elapsed))
             this.last=now
             this.atlas.end(now)
@@ -93,11 +98,13 @@ export class CardSession {
             if(!this.painted&&!this.atlas.waiting){this.painted=true;this.notify('')}
             const wait=this.changed?0:this.player.delay()
             this.sleeping=wait>0
+            this.meter?.tick(now,this.clock.fps,this.sleeping?'休眠':'运行',passes!==this.player.paint.passes,
+                this.sleeping,!!this.player.bottom)
             if(!this.sleeping){
                 this.clock.advance(now)
                 this.clock.request(this.canvas,token,this)
             }else if(Number.isFinite(wait)){
-                this.timer=setTimeout(()=>{if(token===this.generation)this.wake()},wait*1000)
+                this.timer=setTimeout(()=>{if(token===this.generation)this.wake('定时')},wait*1000)
             }
         }catch(error){this.fail(error)}
         finally{this.drawing=false}
@@ -121,8 +128,8 @@ export class CardSession {
             if(type==='start'){this.cancel();this.audio.unlocked=true}
             else if(this.press?.id!==id)return this.cancel()
             this.press=type==='end'?undefined:{x,y,id}
+            this.wake('触摸')
             this.player.touch(type,x,y,id)
-            this.wake()
         }catch(error){this.fail(error)}
     }
     cancel(){
@@ -164,5 +171,5 @@ export class CardSession {
         this.painted=false
     }
     dispose(){this.pause();this.release()}
-    destroy(){this.active=this.mounted=false;this.dispose();this.api=undefined}
+    destroy(){this.binding.pending=undefined;this.active=this.mounted=false;this.dispose();this.api=undefined}
 }

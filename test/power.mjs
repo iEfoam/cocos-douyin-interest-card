@@ -1,7 +1,7 @@
 // 离线驱动真实宿主，不依赖浏览器刷新率。模拟时钟只验证调度与绘制次数。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {FrameClock} from '../host/clock.mjs'
+import {FrameClock,FrameMeter,CardBinding} from '../host/clock.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {CardSession} from '../host/session.mjs'
 import {CardAtlas} from '../host/resources.mjs'
@@ -76,6 +76,14 @@ class Fixture {
         assert.ok(Math.abs(updates-policy.fps*60)<=1,updates)
         assert.equal(this.clears,before)
         const measured=updates
+        label.cardUpdatesPaused=true
+        this.advance(hz,4)
+        assert.equal(this.pending.size,0)
+        this.advance(hz,hz)
+        assert.equal(updates,measured)
+        label.cardUpdatesPaused=false
+        this.advance(hz,3)
+        assert.ok(updates>measured)
         this.session.hide()
         assert.equal(this.pending.size,0)
         this.session.show()
@@ -84,6 +92,29 @@ class Fixture {
         this.session.destroy()
         assert.equal(this.pending.size,0)
         console.log({hz,staticRedraws:0,updates:measured,unchangedRedraws:0})
+    }
+    async binding(){
+        const gate=new CardBinding(),rows=[]
+        let detached=0
+        gate.defer(undefined,()=>detached++)
+        gate.defer({},()=>detached++)
+        await Promise.resolve()
+        assert.equal(detached,0)
+        gate.defer(undefined,()=>detached++)
+        await Promise.resolve()
+        assert.equal(detached,1)
+        const meter=new FrameMeter(r=>rows.push(r),1000)
+        meter.mount(true)
+        for(let n=0;n<=120;n++)meter.tick(Math.round(1000*n/120),120,'动画',n%2===0,false,true)
+        assert.equal(rows.length,2)
+        assert.equal(rows[1].fps,120)
+        assert.equal(rows[1].drawFps,60)
+        meter.tick(1008,120,'休眠',false,true,true)
+        assert.equal(rows[2].fps,0)
+        meter.wake('触摸')
+        meter.tick(90000,120,'操作',true,false,true)
+        assert.equal(rows[3].peak,0)
+        assert.equal(rows[3].reason,'触摸')
     }
     adaptive(){
         const policy={standard:60,preferred:120,probeMs:500,enterHz:114,exitHz:105,
@@ -134,6 +165,7 @@ try{
         const f=new Fixture()
         Date.now=()=>f.now
         f.run(hz)
+        await f.binding()
         f.adaptive()
         f.layers()
         f.atlas()

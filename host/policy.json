@@ -9,6 +9,7 @@
     "queryTries": 12,
     "maxDelta": 0.1,
     "fps": 60,
+    "sampleIntervalMs": 1000,
     "cardBackground": "",
     "copy": {
         "preparing": "正在加载…",

@@ -32,6 +32,8 @@ export class Events {
     emit(key,value,capture=false){for(const l of this.listeners)if(l.key===key&&l.capture===capture)l.fn.call(l.target,value)}
 }
 export class CardComponent {
+    // 只冻结本组件的更新回调，事件和独立定时任务仍可解除冻结。
+    cardUpdatesPaused=false
     enabled=true
     isValid=true
     tasks=[]

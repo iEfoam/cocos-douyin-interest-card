@@ -63,6 +63,7 @@ export class Mask extends CardComponent {
 
 // 不读回像素。使用源场景的遮罩、九宫格、字体、透明度和 RG 相对变换。
 export class CanvasRenderer {
+    passes=0
     constructor(ctx,images,font){Object.assign(this,{ctx,images,font});this.resetText()}
     resetText(){this.metrics=new WeakMap()}
     // 一层画布独立保留一份状态。遮罩和无法安全界定的材质发生变化时重绘整层。
@@ -123,6 +124,7 @@ export class CanvasRenderer {
         damage.begin(width,height,revision,this.metrics,this.layer)
         this.scan(damage,root,sx,0,0,sy,x,y)
         if(!damage.finish())return false
+        this.passes++
         this.damage=damage
         ctx.save()
         try{

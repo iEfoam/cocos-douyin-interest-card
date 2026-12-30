@@ -4,7 +4,7 @@
 
 ## 安装与同步
 
-当前稳定版为 `v0.3.0`。仓库根目录就是 Creator 项目扩展，安装路径固定为 `extensions/douyin-interest-card`。每款游戏单独管理 `card-export.json`、素材和平台模板。不要把游戏配置放进插件目录。
+当前稳定版为 `v0.4.0`。仓库根目录就是 Creator 项目扩展，安装路径固定为 `extensions/douyin-interest-card`。每款游戏单独管理 `card-export.json`、素材和平台模板。不要把游戏配置放进插件目录。
 
 ### Git 项目推荐使用 subtree
 
@@ -12,14 +12,14 @@
 
 ```sh
 git subtree add --prefix=extensions/douyin-interest-card \
-  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.3.0 --squash
+  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.4.0 --squash
 ```
 
-**升级**时先在[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)选择已验证的标签。把下方的 `v0.3.0` 换成目标标签，仍从游戏根目录执行。未执行更新的游戏会保留原来的版本。
+**升级**时先在[版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/tags)选择已验证的标签。把下方的 `v0.4.0` 换成目标标签，仍从游戏根目录执行。未执行更新的游戏会保留原来的版本。
 
 ```sh
 git subtree pull --prefix=extensions/douyin-interest-card \
-  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.3.0 --squash
+  https://github.com/iEfoam/cocos-douyin-interest-card.git v0.4.0 --squash
 node -p "require('./extensions/douyin-interest-card/package.json').version"
 ```
 
@@ -29,7 +29,7 @@ node -p "require('./extensions/douyin-interest-card/package.json').version"
 
 ### 手动安装
 
-登录 GitHub，下载 [v0.3.0 源码 ZIP](https://github.com/iEfoam/cocos-douyin-interest-card/archive/refs/tags/v0.3.0.zip)。解压后将含 `package.json` 的目录改名为 `douyin-interest-card`，放进游戏的 `extensions/`。手动安装不会自动跟随仓库更新。
+登录 GitHub，下载 [v0.4.0 源码 ZIP](https://github.com/iEfoam/cocos-douyin-interest-card/archive/refs/tags/v0.4.0.zip)。解压后将含 `package.json` 的目录改名为 `douyin-interest-card`，放进游戏的 `extensions/`。手动安装不会自动跟随仓库更新。
 
 ## 第一次接入
 
@@ -95,6 +95,12 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 node test/power.mjs
 node test/smoke.cjs
 ```
+
+## 0.4.0 休眠和诊断
+
+- 同一轮 Hook 清理后注入相同宿主时复用会话。更换宿主、实际卸载仍清理旧会话，不共享账号或棋局。
+- 派生自组件的脚本可以显式将 `cardUpdatesPaused` 设为 true 冻结 update 和 lateUpdate，默认 false。任务和触摸仍可运行，改回 false 后唤醒。未知脚本不会自动降帧。绘制保留前帧，局部重绘避免因小范围相交把大片静态区域合并重画。
+- 可在开发页将回调作为 CardSession 第六个参数接收 FrameMeter 快照。policy.sampleIntervalMs 为正数，默认 1000 毫秒。首次、休眠和恢复时即时报告，运行时按窗口聚合。fps 表示游戏回调频率，drawFps 表示发生画布提交的帧频率，peak 是该窗口最大回调间隔毫秒数。会话编号仅在本次 JS 环境内有效。无独立轮询或网络上传，默认不安装读数界面。
 
 ## 0.3.0 小卡分层与刷新率
 

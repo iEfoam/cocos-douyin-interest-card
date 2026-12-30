@@ -65,3 +65,65 @@ export class FrameClock {
         this.next=now
     }
 }
+
+// Hook 在同一轮清理并重新注入同一实例时复用会话。新实例和真正卸载仍隔离释放。
+export class CardBinding {
+    defer(api,detach){
+        this.pending=undefined
+        if(api)return false
+        const ticket=this.pending={}
+        Promise.resolve().then(()=>{
+            if(this.pending!==ticket)return
+            this.pending=undefined
+            detach()
+        })
+        return true
+    }
+}
+
+// 仅在宿主提供诊断回调时创建。不启动定时器、读回画布或上传采样。
+export class FrameMeter {
+    static serial=0
+    session=++FrameMeter.serial
+    mounts=0
+    builds=0
+    wakes=0
+    updates=0
+    frames=0
+    peak=0
+    constructor(report,intervalMs){
+        if(!Number.isFinite(intervalMs)||intervalMs<=0)throw Error('采样间隔须为正毫秒数')
+        this.report=report
+        this.intervalMs=intervalMs
+    }
+    mount(created){
+        this.mounts++
+        if(created)this.builds++
+        this.wake(this.mounts===1?'进入':created?'重建':'回前台')
+    }
+    wake(reason){
+        this.reason=reason
+        this.wakes++
+        this.sent=false
+        this.since=this.last=undefined
+        this.frames=this.updates=this.peak=0
+    }
+    tick(now,target,phase,painted,sleeping,layered){
+        this.since??=now
+        if(this.last!=null)this.peak=Math.max(this.peak,now-this.last)
+        this.last=now
+        this.updates++
+        if(painted)this.frames++
+        const span=now-this.since
+        if(!sleeping&&this.sent&&span<this.intervalMs)return
+        this.sent=true
+        const hz=count=>span>0?Math.round(count*1000/span):0
+        const row={phase,target,layered,session:this.session,mounts:this.mounts,
+            rebuilds:Math.max(0,this.builds-1),wakes:this.wakes,reason:this.reason,
+            fps:sleeping?0:span?hz(this.updates):null,drawFps:sleeping?0:span?hz(this.frames):null,
+            peak:this.peak,sleeping}
+        this.since=now
+        this.frames=this.updates=this.peak=0
+        try{this.report(row)}catch{/* 诊断接收端异常不能中断游戏 */}
+    }
+}

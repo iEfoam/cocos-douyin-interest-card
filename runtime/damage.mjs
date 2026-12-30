@@ -61,8 +61,14 @@ export class FrameDamage {
         for(let i=this.count-1;i>=0;i--){
             const r=this.regions[i]
             if(left>r.right||right<r.left||top>r.bottom||bottom<r.top)continue
-            left=Math.min(left,r.left);top=Math.min(top,r.top)
-            right=Math.max(right,r.right);bottom=Math.max(bottom,r.bottom)
+            // 两个角只交叠一小块时，不要因此失效整个包围框。共用一个非零环绕剪裁路径。
+            const x=Math.min(left,r.left),y=Math.min(top,r.top)
+            const u=Math.max(right,r.right),v=Math.max(bottom,r.bottom)
+            const overlap=(Math.min(right,r.right)-Math.max(left,r.left))*(Math.min(bottom,r.bottom)-Math.max(top,r.top))
+            const covered=(right-left)*(bottom-top)+(r.right-r.left)*(r.bottom-r.top)-overlap
+            // 碎片很多时优先减少路径段，避免连锁消除期间相交检测膨胀。
+            if(this.count<24&&(u-x)*(v-y)>covered*1.12)continue
+            left=x;top=y;right=u;bottom=v
             this.regions[i]=this.regions[--this.count]
             this.regions[this.count]=r
         }
