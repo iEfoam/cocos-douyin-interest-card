@@ -1,0 +1,171 @@
+// 生成独立的序列化测试数据和工坊契约替身。既不复制 Cocos 工程，也不访问真实账号。
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs')
+const {spawnSync}=require('node:child_process')
+const ts=require(process.env.CREATOR_TS)
+class Smoke {
+    root=fs.mkdtempSync(path.join(process.env.CODEX_BUILD_DIR,'card-'))
+    app=path.join(this.root,'template')
+    plugin=path.join(this.root,'extensions/douyin-interest-card')
+    put(file,data){
+        const dest=path.join(this.root,file)
+        fs.mkdirSync(path.dirname(dest),{recursive:true})
+        fs.writeFileSync(dest,typeof data==='string'?data:JSON.stringify(data))
+    }
+    fixture(){
+        fs.cpSync(path.resolve(__dirname,'..'),this.plugin,{recursive:true})
+        this.put('package.json',{creator:{version:'3.8.8'},uuid:'fixture',name:'Counter',version:'1.0.3'})
+        this.put('assets/Counter.ts.meta',{uuid:'523d5c36-697c-4340-83f3-5956566c1224'})
+        this.put('assets/helpers/index.ts','export const increment = (v:number) => v+1')
+        this.put('assets/Counter.ts',`
+import {Component,Label,Button,sys,_decorator} from 'cc'
+import {increment} from './helpers'
+const {ccclass,property}=_decorator
+@ccclass('Counter')
+export class Counter extends Component {
+    @property(Label) caption:Label
+    clicked(event,data){sys.localStorage.setItem('button',data)}
+    onLoad(){
+        this.caption.string=sys.localStorage.getItem('score')||'0'
+        this.caption.node.on(Button.EventType.CLICK,()=>{
+            this.caption.string=String(increment(Number(this.caption.string)))
+            sys.localStorage.setItem('score',this.caption.string)
+        })
+    }
+}`)
+        const ref=__id__=>({__id__})
+        const node=(_name,children,components)=>({__type__:'cc.Node',_name,_active:true,_lpos:{x:0,y:0},_lscale:{x:1,y:1},
+            _euler:{z:0},_children:children.map(ref),_components:components.map(ref)})
+        const box=(width,height)=>({__type__:'cc.UITransform',_contentSize:{width,height},_anchorPoint:{x:.5,y:.5}})
+        this.scene=[node('Stage',[4,9,10],[1,2,3]),{__type__:'cc.Canvas',node:ref(0)},box(360,640),
+            {__type__:'523d5w2aXxDQIPzWVZWbBIk',caption:ref(6)},node('Tap',[],[5,6,7]),box(160,90),
+            {__type__:'cc.Label',_fontSize:48,_lineHeight:54,_horizontalAlign:1,_string:'0'},
+            {__type__:'cc.Button',clickEvents:[ref(8)]},null,{_prefab:ref(11)},{_prefab:ref(12)},
+            {asset:{__uuid__:'icon'},instance:ref(13)},{asset:{__uuid__:'icon'},instance:ref(14)},
+            {propertyOverrides:[ref(15)]},{propertyOverrides:[ref(16)]},
+            {propertyPath:['_lpos'],value:{x:-60,y:120}},{propertyPath:['_lpos'],value:{x:60,y:120}}]
+        this.scene[8]={__type__:'cc.ClickEvent',target:ref(0),_componentId:this.scene[3].__type__,handler:'clicked',customEventData:'ok'}
+        this.put('assets/Play.scene',this.scene)
+        this.put('assets/Icon.prefab.meta',{uuid:'icon'})
+        this.put('assets/Icon.prefab',[{},node('Icon',[],[2,3]),box(32,32),
+            {__type__:'cc.Sprite',_spriteFrame:{__uuid__:'picture@frame'}}])
+        this.put('assets/pixel.png.meta',{uuid:'picture',subMetas:{frame:{uuid:'picture@frame',importer:'sprite-frame',
+            userData:{rawWidth:1,rawHeight:1,width:1,height:1,trimX:0,trimY:0,imageUuidOrDatabaseUri:'picture'}}}})
+        this.put('assets/pixel.png','fixture')
+        const init=spawnSync(process.execPath,[path.join(this.plugin,'main.cjs'),'init'],{cwd:this.root,encoding:'utf8'})
+        assert.equal(init.status,0,init.stderr)
+        this.config=require(path.join(this.root,'card-export.json'))
+        assert.equal(this.config.scene,'assets/Play.scene')
+        Object.assign(this.config,{projectId:'test-card',template:'template',baseline:'1.0.8'})
+        this.put('card-export.json',this.config)
+        this.put('template/.dycard/project.json',{projectId:'test-card'})
+        this.put('template/.dycard/manifest.json',{files:{}})
+        this.put('template/src/components/custom-nav-space.tsx','')
+        for(const dir of ['src','opencard/src'])this.put('template/'+dir+'/app.config.ts',"export default defineAppConfig({pages:['pages/index/index']})")
+    }
+    check(){
+        const Exporter=require(this.plugin+'/lib/exporter.cjs')
+        const run=action=>new Exporter(this.root,ts,this.root+'/ledger').run(action)
+        global.Editor={Project:{path:this.root}}
+        const menu=require(this.plugin)
+        const result=menu.methods.check()
+        assert.equal(result.scripts.length,2)
+        assert.throws(()=>run('init'),/EEXIST/)
+        assert.throws(()=>run('export'),/回执/)
+        this.put('fake.cjs',`
+const assert=require('node:assert/strict')
+assert.equal(process.argv[2],'transfer-file')
+assert.equal(require('node:fs').readFileSync(process.argv[3],'utf8'),'fixture')
+console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fixture.invalid/test-card/pixel.png'}}))`)
+        for(const count of [1,0]){
+            const r=spawnSync(process.execPath,[this.plugin+'/main.cjs','transfer',this.root+'/fake.cjs'],{cwd:this.root,encoding:'utf8'})
+            assert.equal(r.status,0,r.stderr)
+            assert.equal(r.stdout.includes('已转存'),!!count)
+        }
+        assert.equal(run('check').media[0].ready,true)
+        const {file,hash}=result.media[0]
+        this.config.media[file]={hash,id:'test-card',url:'https://fixture.invalid/test-card/pixel.png'}
+        this.put('card-export.json',this.config)
+        this.put('template/.dycard/project.json',{projectId:'wrong'})
+        assert.throws(()=>run('export'),/不匹配/)
+        this.put('template/.dycard/project.json',{projectId:'test-card'})
+        this.scene[7].__type__='cc.RigidBody'
+        this.put('assets/Play.scene',this.scene)
+        assert.throws(()=>run('check'),/Tap.*RigidBody/)
+        this.scene[7].__type__='cc.Button'
+        this.put('assets/Play.scene',this.scene)
+        this.put('assets/helpers/index.ts','import {director} from "cc"; director.loadScene("x")')
+        assert.throws(()=>run('check'),/director/)
+        this.put('assets/helpers/index.ts','export const increment = (v:number) => v+1')
+        fs.symlinkSync(this.root,this.app+'/src/cardgame','dir')
+        assert.throws(()=>run('export'),/拒绝链接/)
+        fs.unlinkSync(this.app+'/src/cardgame')
+        assert.equal(run('export').version,'1.0.9')
+        assert.equal(run('export').version,'1.0.10')
+        for(const dir of ['src','opencard/src']){
+            const name=dir+'/pages/index/index.tsx'
+            const body=fs.readFileSync(path.join(this.app,name),'utf8')
+            const parsed=ts.transpileModule(body,{fileName:name,compilerOptions:{jsx:ts.JsxEmit.React},reportDiagnostics:true})
+            assert.deepEqual(parsed.diagnostics,[])
+            const data=require(path.join(this.app,dir,'cardgame/data.json'))
+            assert.equal(data.version,'1.0.10')
+            assert.notEqual(data.tree.children[1].id,data.tree.children[2].id)
+        }
+        this.put('template/src/pages/index/index.tsx','manual')
+        assert.throws(()=>run('export'),/手动修改/)
+        assert.equal(fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8'),'manual')
+        assert.equal(fs.readdirSync(this.root+'/ledger/fixture').length,2)
+        console.log('PASS compiler, media, template, version, conflict')
+    }
+    async browser(){
+        const {chromium}=require(process.env.PLAYWRIGHT_PATH)
+        const browser=await chromium.launch({channel:'chrome',headless:true})
+        try{
+            const page=await browser.newPage()
+            await page.route('**/*',route=>{
+                const rel=new URL(route.request().url()).pathname.slice(1)
+                if(!rel)return route.fulfill({contentType:'text/html',body:'<canvas></canvas>'})
+                if(!/^(opencard\/)?src\/cardgame\/[a-z/.]+$/.test(rel)||rel.includes('..'))return route.abort()
+                return route.fulfill({path:path.join(this.app,rel),contentType:rel.endsWith('js')?'text/javascript':'application/json'})
+            })
+            await page.goto('http://localhost/')
+            const checks=await page.evaluate(async()=>{
+                const store=new Map(),out=[]
+                for(const face of [true,false]){
+                    const base=face?'/opencard/src/cardgame/':'/src/cardgame/'
+                    const {CardSession}=await import(base+'host/session.js')
+                    const {scripts}=await import(base+'scripts.js')
+                    const data=await (await fetch(base+'data.json')).json()
+                    const policy=await (await fetch(base+'host/policy.json')).json()
+                    const node=document.querySelector('canvas')
+                    node.createImage=()=>new Image()
+                    const pixel=document.createElement('canvas')
+                    pixel.width=pixel.height=1
+                    pixel.getContext('2d').fillRect(0,0,1,1)
+                    data.media[0].url=pixel.toDataURL()
+                    const api={getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),
+                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height:640,left:12,top:20}])}})}
+                    let ready
+                    const wait=new Promise(resolve=>ready=resolve)
+                    const s=new CardSession(face,data,scripts,policy,msg=>ready(msg))
+                    s.attach(api);s.ready();s.show()
+                    if(await Promise.race([wait,new Promise(resolve=>setTimeout(()=>resolve('timeout'),2500))]))throw Error('首帧失败')
+                    const alpha=node.getContext('2d').getImageData(120,200,1,1).data[3]
+                    if(face)s.click({detail:{x:192,y:340}})
+                    else for(const type of ['start','end'])s.touch(type,{changedTouches:[{x:180,y:320}]})
+                    s.hide();s.show()
+                    if(store.get((face?policy.cardNamespace:policy.namespace)+'button')!=='ok')throw Error('编辑器事件未触发')
+                    out.push([alpha,store.get((face?policy.cardNamespace:policy.namespace)+'score'),store.size])
+                    s.destroy()
+                    if(s.running||s.player)throw Error('未释放')
+                }
+                return out
+            })
+            assert.deepEqual(checks,[[255,'1',2],[255,'1',4]])
+            console.log('PASS Chrome',checks)
+        }finally{await browser.close()}
+    }
+}
+const smoke=new Smoke()
+smoke.fixture()
+smoke.check()
+if(process.env.PLAYWRIGHT_PATH)smoke.browser().catch(e=>{console.error(e);process.exitCode=1})

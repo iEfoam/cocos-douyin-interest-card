@@ -1,0 +1,109 @@
+// 离线驱动真实宿主，不依赖浏览器刷新率。模拟时钟只验证调度与绘制次数。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {CardSession} from '../host/session.mjs'
+import {CardAtlas} from '../host/resources.mjs'
+import {Node,UITransform,Label} from '../runtime/nodes.mjs'
+const policy=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
+class Fixture {
+    pending=new Map()
+    now=0
+    seq=0
+    clears=0
+    canvas={
+        requestAnimationFrame:fn=>{this.pending.set(++this.seq,fn);return this.seq},
+        cancelAnimationFrame:id=>this.pending.delete(id),
+        getContext:()=>({save(){},restore(){},translate(){},scale(){},rect(){},beginPath(){},clip(){},
+            measureText:()=>({width:16}),fillText(){},clearRect:()=>this.clears++})
+    }
+    tree={name:'Stage',id:'a',active:true,children:[],scripts:[],x:0,y:0,sx:1,sy:1,angle:0,
+        components:{UITransform:{width:375,height:812,anchorX:.5,anchorY:.5}},ids:{UITransform:'u'}}
+    start(){
+        const api={getSystemInfoSync:()=>({pixelRatio:3}),
+            createSelectorQuery:()=>({select(){return this},fields(){},exec:fn=>fn([{node:this.canvas,width:375,height:812}])})}
+        const session=this.session=new CardSession(false,{tree:this.tree,media:[]},{},policy,()=>{})
+        session.attach(api);session.show();session.ready()
+        assert.equal(this.clears,1)
+        assert.equal(this.pending.size,0)
+        this.clears=0
+        return session.player.root
+    }
+    advance(hz,count){
+        const start=this.now
+        for(let i=1;i<=count;i++){
+            this.now=start+Math.round(i*1000/hz)
+            assert.ok(this.pending.size<=1)
+            for(const [id,fn] of [...this.pending]){this.pending.delete(id);fn()}
+        }
+    }
+    run(hz){
+        const root=this.start()
+        this.advance(hz,hz*60)
+        assert.equal(this.clears,0)
+        const n=new Node('message')
+        n.parent=root
+        n.addComponent(UITransform).setContentSize(100,60)
+        const label=n.addComponent(Label)
+        Object.assign(label,{string:'hello',fontSize:20,horizontalAlign:1,lineHeight:24})
+        this.advance(hz,4)
+        assert.equal(this.clears,1)
+        assert.equal(this.pending.size,0)
+        n.position.x=10;label.string='again';label.color.r=0
+        this.advance(hz,4)
+        assert.equal(this.clears,2)
+        n.active=false
+        this.advance(hz,4)
+        assert.equal(this.clears,3)
+        n.active=true
+        this.advance(hz,4)
+        assert.equal(this.clears,4)
+        this.advance(hz,hz*2)
+        let fired=0
+        label.scheduleOnce(()=>fired++,1)
+        this.advance(hz,2)
+        assert.equal(fired,0)
+        this.advance(hz,hz)
+        this.session.wake()
+        this.advance(hz,2)
+        assert.equal(fired,1)
+        const before=this.clears
+        let updates=0
+        label.update=()=>updates++
+        this.session.wake()
+        this.advance(hz,hz*60)
+        assert.ok(Math.abs(updates-policy.fps*60)<=1,updates)
+        assert.equal(this.clears,before)
+        const measured=updates
+        this.session.hide()
+        assert.equal(this.pending.size,0)
+        this.session.show()
+        this.advance(hz,3)
+        assert.equal(this.clears,before+1)
+        this.session.destroy()
+        assert.equal(this.pending.size,0)
+        console.log({hz,staticRedraws:0,updates:measured,unchangedRedraws:0})
+    }
+    atlas(){
+        const images=[]
+        const a=new CardAtlas({createImage(){const image={};images.push(image);return image}},
+            [{file:'a',url:'a'},{file:'b',url:'b'}],policy)
+        a.begin();a.pin(0);a.lookup(0);a.lookup(1);a.end(0)
+        images[0].onload()
+        const late=images[1].onload
+        a.begin();a.end(policy.releaseMs)
+        assert.deepEqual([...a.cache.keys()],['a'])
+        late()
+        assert.equal(a.revision,1)
+        a.pin();a.begin();a.end(2*policy.releaseMs)
+        assert.equal(a.cache.size,0)
+    }
+}
+const original=Date.now
+try{
+    for(const hz of [60,120]){
+        const f=new Fixture()
+        Date.now=()=>f.now
+        f.run(hz)
+        f.atlas()
+    }
+}finally{Date.now=original}

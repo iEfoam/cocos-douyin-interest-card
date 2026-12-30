@@ -1,0 +1,21 @@
+{
+  "name": "douyin-interest-card",
+  "title": "抖音兴趣卡导出",
+  "version": "0.2.0",
+  "description": "Creator 3.8 单场景 Canvas 2D 兴趣卡导出工具",
+  "package_version": 2,
+  "editor": ">=3.8.0 <3.9.0",
+  "main": "./main.cjs",
+  "contributions": {
+    "menu": [
+      {"path":"抖音兴趣卡","label":"初始化配置","message":"init"},
+      {"path":"抖音兴趣卡","label":"检查兼容性","message":"check"},
+      {"path":"抖音兴趣卡","label":"导出到本地工坊模板","message":"export-card"}
+    ],
+    "messages": {
+      "init":{"methods":["init"]},
+      "check":{"methods":["check"]},
+      "export-card":{"methods":["exportCard"]}
+    }
+  }
+}

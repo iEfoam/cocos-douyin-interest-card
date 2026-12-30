@@ -1,0 +1,121 @@
+// 以设备像素维护上次提交的可见状态。数值逐项比较，避免每帧生成字符串或读回 GPU。
+class VisualState {
+    values=[]
+    index=0
+    put(value){
+        if(this.values[this.index]!==value){
+            this.changed=true
+            this.values[this.index]=value
+        }
+        this.index++
+    }
+    color(c){
+        this.put(c?.r);this.put(c?.g);this.put(c?.b);this.put(c?.a)
+    }
+    vector(v){
+        this.put(v?.x);this.put(v?.y);this.put(v?.z);this.put(v?.w)
+    }
+    intersects(rect){
+        return this.left<rect.right&&this.right>rect.left&&this.top<rect.bottom&&this.bottom>rect.top
+    }
+}
+
+export class FrameDamage {
+    rows=new Map()
+    regions=[]
+    epoch=0
+    reset(){this.rows.clear();this.valid=false}
+    begin(width,height,revision,metrics,layer){
+        this.full=!this.valid||this.width!==width||this.height!==height||this.revision!==revision||
+            this.metrics!==metrics||this.layer!==layer
+        this.width=width;this.height=height
+        this.metrics=metrics;this.revision=revision;this.layer=layer
+        this.epoch++
+        this.order=0
+        this.count=0
+        this.left=width;this.top=height
+        this.right=this.bottom=0
+        this.valid=false
+    }
+    include(row){
+        if(row.unbounded){this.full=true;return}
+        if(row.right<=0||row.bottom<=0||row.top>=this.height||row.left>=this.width)return
+        if(this.full)return
+        let left=Math.max(0,row.left),top=Math.max(0,row.top)
+        let right=Math.min(this.width,row.right),bottom=Math.min(this.height,row.bottom)
+        this.left=Math.min(this.left,left);this.top=Math.min(this.top,top)
+        this.right=Math.max(this.right,right);this.bottom=Math.max(this.bottom,bottom)
+        // 上方目标栏与下方道具分别失效，不能把中间整块棋盘也算进去。
+        // 原地复用矩形；合并相交区域，避免逐片剪裁重复绘制造成透明叠加。
+        for(let i=this.count-1;i>=0;i--){
+            const r=this.regions[i]
+            if(left>r.right||right<r.left||top>r.bottom||bottom<r.top)continue
+            left=Math.min(left,r.left);top=Math.min(top,r.top)
+            right=Math.max(right,r.right);bottom=Math.max(bottom,r.bottom)
+            this.regions[i]=this.regions[--this.count]
+            this.regions[this.count]=r
+        }
+        const r=this.regions[this.count]??={}
+        this.count++
+        r.left=left;r.top=top;r.right=right;r.bottom=bottom
+    }
+    state(node){
+        let row=this.rows.get(node)
+        if(!row){row=new VisualState();this.rows.set(node,row)}
+        row.changed=!row.epoch
+        row.index=0
+        row.put(this.order++)
+        return row
+    }
+    // 旧位置和新位置同时失效。旋转、负缩放及父级缩放均由完整仿射矩阵投影。
+    commit(row,box,a,b,c,d,x,y,pad,unbounded){
+        row.put(a);row.put(b);row.put(c);row.put(d);row.put(x);row.put(y)
+        row.put(box.width);row.put(box.height);row.put(box.anchorX);row.put(box.anchorY)
+        row.put(pad);row.put(unbounded)
+        if(row.changed||row.index!==row.values.length){
+            if(row.epoch)this.include(row)
+            row.values.length=row.index
+            const w=box.width,h=box.height,u=w*(.5-box.anchorX),v=h*(box.anchorY-.5)
+            const cx=x+a*u+c*v,cy=y+b*u+d*v
+            // 额外一个物理像素覆盖采样及抗锯齿边缘。
+            const rx=Math.abs(a)*(w/2+pad)+Math.abs(c)*(h/2+pad)+1
+            const ry=Math.abs(b)*(w/2+pad)+Math.abs(d)*(h/2+pad)+1
+            row.left=Math.floor(cx-rx);row.right=Math.ceil(cx+rx)
+            row.top=Math.floor(cy-ry);row.bottom=Math.ceil(cy+ry)
+            row.unbounded=unbounded||!Number.isFinite(cx+cy+rx+ry)
+            this.include(row)
+        }
+        row.epoch=this.epoch
+    }
+    finish(){
+        for(const [node,row] of this.rows){
+            if(row.epoch===this.epoch)continue
+            this.include(row)
+            this.rows.delete(node)
+        }
+        this.valid=true
+        if(this.full){this.left=this.top=0;this.right=this.width;this.bottom=this.height}
+        if(this.count===1&&this.left===0&&this.top===0&&this.right===this.width&&this.bottom===this.height)this.full=true
+        return this.right>this.left&&this.bottom>this.top
+    }
+    visible(node){
+        const row=this.rows.get(node)
+        if(!row||row.unbounded)return true
+        if(!row.intersects(this))return false
+        if(this.full||this.count===1)return true
+        for(let i=0;i<this.count;i++)if(row.intersects(this.regions[i]))return true
+        return false
+    }
+    clear(ctx){
+        const w=this.right-this.left,h=this.bottom-this.top
+        if(!this.full){
+            ctx.beginPath()
+            for(let i=0;i<this.count;i++){
+                const r=this.regions[i]
+                ctx.rect(r.left,r.top,r.right-r.left,r.bottom-r.top)
+            }
+            ctx.clip()
+        }
+        ctx.clearRect(this.left,this.top,w,h)
+    }
+}

@@ -1,0 +1,71 @@
+# 抖音兴趣卡导出 · Creator 3.8
+
+适合以一个 Canvas 为入口、可以用点击操作的 2D 游戏。插件从保存到磁盘的场景、Prefab 和 TypeScript 生成两套页面，分别用于信息流小卡和完整落地页。只依赖原工程、TypeScript 和目标卡的本地工坊模板。
+
+## 第一次接入
+
+1. 解压后将整个 `douyin-interest-card` 目录放进目标游戏的 `extensions/`。确认 `extensions/douyin-interest-card/package.json` 存在。重新打开原工程，在扩展管理器中启用项目扩展。
+2. 保存场景。用「抖音兴趣卡 → 初始化配置」生成项目根的 `card-export.json`。如果已有文件，插件会拒绝覆盖。多个场景时从控制台列出的路径选一个填入 scene。
+3. 「抖音兴趣卡 → 检查兼容性」列出脚本、媒体和哈希。未绑定工坊也可先检查场景。遇到错误按节点名或脚本路径修正后再运行。检查不会上传、写模板或取构建号。
+4. 为该游戏准备独立、已绑定的官方游戏模板。填写配置中的 projectId、template、baseline。目标模板必须含 `.dycard/project.json`、`.dycard/manifest.json`、双端 `pages/index/index` 路由和 `src/components/custom-nav-space.tsx`。请勿把不同游戏指向同一张卡。
+5. 有图片或音效时先检查媒体清单。通过下方独立的 transfer 命令完成转存，或填写已有回执。无媒体可跳过。
+6. 「抖音兴趣卡 → 导出到本地工坊模板」。查看控制台输出的路径、版本和文件数量。工坊中的封面、跳转、音乐、文案、合规信息、预览、同步和发布另行处理。导出本身只写本地模板。
+
+## 项目配置
+
+```json
+{
+  "scene": "assets/Scenes/Main.scene",
+  "canvas": "Canvas",
+  "title": "示例游戏",
+  "projectId": "",
+  "template": "",
+  "baseline": "1.0.0",
+  "transferIntervalMs": 1250,
+  "media": {},
+  "policy": {}
+}
+```
+
+- canvas 可以留空，场景中有多个 Canvas 时填写唯一节点名。根节点按设计尺寸等比居中，信息流仅接收点击。依赖滑动的游戏应另做点击操作。落地页支持单指触摸。两个入口按项目 UUID 和页面隔离本机存档。
+- template 是绑定工坊模板的绝对路径或相对项目根的路径。本机路径及私有回执不要提交到公共仓库。projectId 须与模板一致。
+- baseline 填该游戏现有构建和历史上传的最高版本。全新游戏才可用示例基线。菜单与 CLI 共用项目 UUID、持久流水账本和模板回执，每次实际导出取新号。默认账本在用户目录的 `.local/share/codex-game-builds` 下，迁移机器时核对历史版本。
+- policy 可覆盖 [宿主默认值](host/policy.json)。数值必须为正数，画布像素、边长、查询次数和音效并发须为整数。maxDelta 单位秒，其余延迟单位毫秒。fps 是没有画布帧回调时的定时器频率。font 和 copy 下的文案须非空。
+- transferIntervalMs 是每次批量转存内两项之间的正整数毫秒间隔。media 可按相对工程路径填写已有回执，每项含 id、hash、url。hash 为源文件 SHA-256，HTTPS URL 路径须含完整卡 ID。手工记录优先，过期时先移除并重新转存。
+
+## 命令行
+
+从游戏根目录运行。建议 Node 20 或以上，CREATOR_TS 指向本机 Creator 自带的 TypeScript 模块目录。编辑器会自动查找。无需向游戏安装 npm 依赖。
+
+```sh
+PLUGIN=extensions/douyin-interest-card
+node "$PLUGIN/main.cjs" init
+node "$PLUGIN/main.cjs" check
+# 仅在确认素材和目标后运行。该命令会通过指定的官方 CLI 向目标卡上传素材。
+node "$PLUGIN/main.cjs" transfer "$INTEREST_CARD_CLI_JS"
+node "$PLUGIN/main.cjs" export
+```
+
+transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本用绝对路径。转存只处理清单内的受支持原图和短音效。逐个校验并保存回执到模板的 `.tmp/creator-card/`。重复执行会跳过已有有效回执。无自动重试，返回不确定时先查工坊记录。不会推送代码。
+
+导出写入 `src/` 和 `opencard/src/` 下的首页和 cardgame 模块。写前校验官方清单或上次导出哈希，保护手改文件，拒绝链接和错误卡 ID。写后回读，记录保存在模板 `.tmp/creator-card/export.json`。遇到冲突先保留改动、人工合并，或换同卡干净模板。异常退出遗留 export.lock 时，先确认没有活跃导出并核对文件再处理。
+
+## 能力边界
+
+- 支持 Creator 3.8 常见二维节点、位置缩放旋转、基础 Widget、Sprite 与九宫格、系统字体 Label、透明度、矩形遮罩、基础 Graphics、Button、点击事件和简单进度条。支持 Prefab 根节点位置、名字、激活覆盖。每个实例单独解析引用。
+- 挂载脚本需有 .meta 和一个导出的 Component 子类，使用 cc 具名导入和相对 TS 依赖。支持常见生命周期、基础定时回调、节点与组件引用、原始值和数组、向量、颜色、JsonAsset、SpriteFrame、AudioClip 及脚本创建的短音效播放。按钮支持脚本监听和指定组件 ID 的编辑器回调。
+- 检查器会拦截未知组件、部分未实现的 cc API、外部模块、动态导入和缺失引用。检查只做静态分析，无法证明所有方法、装饰器和动态行为等价。节点克隆、文本排版、布局、调度和触摸只覆盖部分引擎行为。首次迁移务必核对实际交互。
+- 暂未提供多场景切换、复杂嵌套 Prefab 覆盖、运行时加载资源包、自动合图、任意 Shader、骨骼动画、物理、3D、微信专用调用、云存档或广告的通用转换。自定义材质和游戏规则应留在项目适配层。
+- 已有适配层可继承 [SceneSource](lib/scene.cjs) 和 [CanvasRenderer](runtime/display.mjs)，直接复用节点和资源模块。升级插件前保留项目配置和上一版插件，勿将游戏 ID、素材、玩法分支写入通用包。
+
+## 离线验证
+
+运行 `node extensions/douyin-interest-card/test/smoke.cjs`。先指定可写的隔离 CODEX_BUILD_DIR 和 CREATOR_TS。指定 PLAYWRIGHT_PATH 为 playwright-core 入口时，还会用本机 Chrome 测试双端页面运行模块。测试采用合成场景、隔离版本账本、模拟 CLI 和 Taro 接口，无需真实账号。
+
+## 0.2.0 调度及渲染
+
+- 画布刷新回调和定时器都使用 policy.fps，默认目标 60 FPS。输入、尺寸变化和异步素材回调合并唤醒。没有持续更新、没有到期任务的静态页面在首帧后停帧。定时任务单独唤醒，隐藏时撤销待执行帧。
+- 保留 update、lateUpdate 和 schedule 的逻辑时钟。组件激活、增减和节点层级变化时重建活动列表。常用显示属性和坐标变更会通知宿主。接入自定义渲染字段时需在修改后调用 node.wake?.() 并在渲染器的状态比较里登记该字段。
+- 保留原始分辨率及动画。可见画面相同则跳过绘制。变化时按设备像素合并新旧边界并依次回放所有相交图层。遮罩、矢量路径或无法界定的效果变化时整层重画。为使局部重绘生效，宿主须保留 Canvas 2D 上一帧内容，并支持标准路径裁剪。
+- 图集默认沿用 releaseMs。定制宿主可按场景调用 atlas.pin(key) 保留一个周期性使用的媒体文件，离开时调用 atlas.pin() 解除。页面销毁仍释放全部资源。
+- 新增 node extensions/douyin-interest-card/test/power.mjs 离线回归，覆盖 60/120 Hz、检测脚本空更新、静态唤醒、属性变动、延迟任务、页面恢复和图集释放。另行运行原 smoke.cjs 验证双端导出与 Chrome 绘制。
