@@ -85,7 +85,7 @@ export class Player {
             _decorator:{ccclass:()=>type=>type,property:(...args)=>args.length>=2?undefined:()=>{}},
             instantiate:nodes.Clone.node,isValid:o=>!!o&&o.isValid!==false,
             view:{getDesignResolutionSize:()=>this.design,getVisibleSize:()=>this.design},
-            sys:{localStorage:storage},game:this.events,Game:{EVENT_SHOW:'show',EVENT_HIDE:'hide'},
+            sys:{localStorage:storage,interestCard:this.host.sdk},game:this.events,Game:{EVENT_SHOW:'show',EVENT_HIDE:'hide'},
             JsonAsset:class {},AudioClip:class {},AudioSource:class extends CardComponent{
                 volume=1
                 play(){this.playOneShot(this.clip)}

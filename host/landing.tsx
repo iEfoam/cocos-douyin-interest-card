@@ -2,17 +2,34 @@
 import { useEffect, useState } from 'react'
 import { Canvas, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow, useReady, useUnload } from '@tarojs/taro'
+// SHARE_BEGIN
+import { useShareAppMessage } from '@tarojs/taro'
+// SHARE_END
+// BUTTON_BEGIN
+import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
+// BUTTON_END
 import { CustomNavSpace } from '@/components/custom-nav-space'
 import { CardSession } from '../../cardgame/host/session'
 import { scripts } from '../../cardgame/scripts'
 import data from '../../cardgame/data.json'
 import policy from '../../cardgame/host/policy.json'
 
+declare const tt: DouyinMiniProgramRuntime | undefined
+
 export default function IndexPage() {
     const [message, notify] = useState(policy.copy.preparing)
     const [session] = useState(() => new CardSession(false, data, scripts, policy, notify))
-    useReady(() => { session.attach(Taro); session.ready() })
-    useDidShow(() => session.show())
+    // SHARE_BEGIN
+    useShareAppMessage(({ from }) => session.sdk.share(from))
+    // SHARE_END
+    useReady(() => { session.attach(Taro, typeof tt === 'undefined' ? Taro : tt); session.ready() })
+    useDidShow(() => {
+        // SHARE_BEGIN
+        try { session.sdk.receive(Taro.getEnterOptionsSync?.()?.query ?? Taro.getLaunchOptionsSync?.()?.query) }
+        catch { session.sdk.receive(undefined) }
+        // SHARE_END
+        session.show()
+    })
     useDidHide(() => session.hide())
     useUnload(() => session.destroy())
     useEffect(() => () => session.destroy(), [session])
@@ -29,6 +46,9 @@ export default function IndexPage() {
                 onTouchMove={event => session.touch('move', event)}
                 onTouchEnd={event => session.touch('end', event)}
                 onTouchCancel={event => session.touch('cancel', event)} />
+            {/* BUTTON_BEGIN */}
+            {!message && <Button openType="share">{policy.sdk.shareLabel}</Button>}
+            {/* BUTTON_END */}
             {!!message && <View className="absolute inset-0 flex items-center justify-center bg-amber-50 font-bold text-amber-950"
                 onClick={() => session.retry()}><Text>{message}</Text></View>}
             </View>

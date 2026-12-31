@@ -4,12 +4,16 @@ import {FrameDamage} from '../runtime/damage.mjs'
 import {FrameClock,CardBinding,FrameMeter} from './clock.mjs'
 import {SafeViewport} from '../runtime/nodes.mjs'
 import {CardViewport} from './viewport.mjs'
+import {CardSDK} from './sdk.mjs'
+import {CardCloud} from './cloud.mjs'
 import {Player} from '../runtime/player.mjs'
 import {CardStorage,CardAtlas,CardEffects} from './resources.mjs'
 export class CardSession {
     generation=0
     binding=new CardBinding()
     constructor(face,data,scripts,policy,notify,report){
+        this.sdk=new CardSDK(policy.sdk,face)
+        this.sdk.cloud=new CardCloud(this.sdk)
         if(report)this.meter=new FrameMeter(report,policy.sampleIntervalMs,policy.fpsDisplay)
         Object.assign(this,{face,data,scripts,policy,notify})
     }
@@ -31,15 +35,16 @@ export class CardSession {
     }
     // 只改变读数，不唤醒画布。
     setFPS(visible,options){this.meter?.setFPS(visible,options)}
-    attach(api){
+    attach(api,runtime=api){
         if(this.binding.defer(api,()=>{this.dispose();this.api=undefined})||api===this.api)return
         this.dispose()
+        this.sdk.attach(api,runtime)
         this.api=api
         this.start()
     }
     ready(){this.mounted=true;this.start()}
     show(){this.active=true;this.start()}
-    hide(){this.active=false;this.pause()}
+    hide(){this.active=false;this.pause();this.sdk.epoch++}
     start(){
         if(!this.api||!this.active||!this.mounted||this.running)return
         this.running=true
@@ -114,7 +119,7 @@ export class CardSession {
             this.atlas=new CardAtlas(node,this.data.media,policy,()=>this.wake())
             this.audio=new CardEffects(api,this.data.media,policy)
             const storage=new CardStorage(api,this.face?policy.cardNamespace:policy.namespace)
-            this.player=new Player({...size,atlas:this.atlas,wake:()=>this.wake(),storage,audio:this.audio,font:policy.font,
+            this.player=new Player({...size,sdk:this.sdk,atlas:this.atlas,wake:()=>this.wake(),storage,audio:this.audio,font:policy.font,
                 image:key=>this.atlas.lookup(key)},this.data,this.scripts)
         }
         if(remeasure)return
@@ -223,6 +228,6 @@ export class CardSession {
         this.player=this.canvas=this.audio=this.atlas=undefined
         this.painted=false
     }
-    dispose(){this.pause();this.release()}
+    dispose(){this.sdk.dispose();this.pause();this.release()}
     destroy(){this.binding.pending=undefined;this.active=this.mounted=false;this.dispose();this.api=undefined}
 }

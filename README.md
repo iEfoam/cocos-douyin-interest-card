@@ -2,7 +2,47 @@
 
 把一个以 Canvas 为入口的 2D 游戏场景导出到抖音工坊的**全屏沉浸式卡面**和**完整落地页**。适合主要靠点击操作的游戏。插件读取已保存的场景、Prefab 和脚本，在目标模板中生成 Canvas 2D 运行代码，在支持 WebGL 的宿主上自动尝试精灵批绘，仅覆盖部分 Creator 功能。建议先用代表性关卡检查兼容性。
 
-**[下载 v0.7.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.7.0/douyin-interest-card-v0.7.0.zip)** · [发行说明](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.7.0) · [SHA-256 校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.7.0/SHA256SUMS.txt) · [首次接入](#第一次接入) · [注意事项](#安装和导出前请看) · [常见问题](#常见问题)
+**[下载 v0.8.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.8.0/douyin-interest-card-v0.8.0.zip)** · [发行说明](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.8.0) · [校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.8.0/SHA256SUMS.txt) · [安装](#安装) · [版本列表](https://github.com/iEfoam/cocos-douyin-interest-card/releases) · [首次接入](#第一次接入)
+
+## 0.8.0 可选平台能力
+
+在游戏根的 card-export.json 顶层设置 sdk，默认值见 [SDK 配置](host/sdk.json)。未配置时新增能力全部关闭，原有沉浸式入口和本机存档保留。下例启用登录、云快照、榜单、菜单分享和挑战路径，不生成分享按钮。
+
+```json
+{
+  "sdk": {
+    "login": true, "cloud": true, "ranking": true,
+    "share": true, "challenge": true, "shareButton": false,
+    "vibration": true, "logs": true
+  }
+}
+```
+
+导出后的游戏脚本可从 cc 的 sys.interestCard 取实例，宿主可从 session.sdk 取同一实例。原生 Creator 没有该扩展，请在游戏平台适配层用可选类型判断。开关控制能力，不会自动发起登录、上传进度、弹窗、分享或发奖。未授权时保留本机游戏路径。布尔配置仅接受 true 或 false。timeoutMs 默认为 8000 正整数毫秒，用于单次异步请求。
+
+| 开关 | 调用及边界 |
+|---|---|
+| login | await sdk.login() 静默登录，返回布尔值，不导出登录凭证。 |
+| cloud | 依赖 login 和绑定好的沉浸式双端。用 sdk.cloud.load() 读取，首次自动建立私人记录。写入和冲突处理见下文。 |
+| ranking | 依赖 cloud。await sdk.cloud.submit(score, token) 提交非负安全整数最高分，await sdk.cloud.leaders() 读取降序列表，仅返回 score、mine。rankLimit 为 1 到 100，默认 20。 |
+| share | 落地页注册 useShareAppMessage，菜单分享回列表。独立开启 shareButton 才会生成可见原生按钮，shareLabel 默认“分享给好友”。如自备原生分享按钮，保持 shareButton 关闭。 |
+| challenge | 依赖 share。用 sdk.setLevel(正整数) 设置当前关号。仅用户点击原生分享按钮时附带关号。接收方读取 sdk.incoming 后必须校验解锁状态、关卡范围和续局，不能直接结算。 |
+| favorite、follow | 在落地页用户点击时调用 await sdk.request('favorite') 或 await sdk.request('follow')，返回 ok 与 result 或错误码。先用 sdk.supported 检查能力。 |
+| vibration、logs | 调用 sdk.vibrate() 或 sdk.log(event, fields)，请勿传入标识、登录凭证或存档。 |
+| rewarded | 需配置本作品获准的 adUnitId。在落地页用户操作中调用 await sdk.rewarded()，仅明确完整播放返回 true。游戏负责校验和幂等发奖。 |
+| subscribe | templateIds 必须包含 1 至 3 个不同的有效模板 ID。仅在落地页用户点击时调用 await sdk.request('subscribe')。ok 只表示接口调用成功，另查 result 中每个模板的授权结果。 |
+
+### 发布前检查云环境
+
+启用了云功能的项目，请在提审或发布前确认生产库已单独绑定，并核对应用身份、集合权限和数据隔离。开发版能读写开发库，不能证明生产库可用。请勿把开发环境 ID 填入生产配置。运行时按宿主渠道选库，缺少正式绑定时不会降级访问开发库。代码发布不会迁移测试数据。
+
+### 云端接入和回退
+
+使用工坊原生 cloud-database 清单版本 1，仅在启用时追加集合声明，不部署实际数据库。card_progress 为仅创建者读写，存储匿名 player、revision 及完整 JSON 快照 snapshot。card_scores 为公开读、创建者写，仅写匿名 player 和最高 score。现有同名集合须先核实归属和权限。保留原集合，不直接套用其他游戏结构。开发与正式环境按宿主身份、环境和注入的云环境 ID 分开选择，缺失、串用或审核环境拒绝操作。先在开发环境验证真实双端账号映射和权限，再单独验收正式环境。关闭开关后原集合及记录保留，回退时恢复旧配置与适配层并重导。
+
+游戏在需要读取进度时调用 await sdk.cloud.load()，取得 {snapshot, token}。首次 snapshot 为 null。游戏应先按自身版本和规则验证快照，再决定是否应用。每次写入调用 await sdk.cloud.save(snapshot, token)，使用返回的新 token。快照应是可 JSON 序列化且非空的完整进度，令牌仅在当前会话有效。切换账号、恢复前台或发生冲突后重新加载，不盲目覆盖。两端通过同一私有集合交接进度，保持本机存储隔离。跨设备并发首次创建与高价值成绩需要业务服务端做唯一性及可信校验，客户端榜单仅供展示。
+
+本地测试运行 node test/sdk.mjs，另用文末的双端导出测试核验开关、权限冲突和无新增界面。用户授权、广告投放资格、订阅模板、真实分享和跨设备回读须另做真机验证。
 
 ## 0.7.0 沉浸式导出
 
@@ -14,9 +54,9 @@
 - policy.immersive 可逐项覆盖。gap 默认 6，须非负。buttonWidth 和 buttonHeight 默认 156、44，按逻辑像素计，宽至少 144 且不小于高，高至少 40，须适合最小目标屏幕。label 默认为「进入完整游戏」，允许 2 至 6 个非空白字符。motion、coverBackground 默认均为 true，可分别关闭入场动画和自动背景铺满。SDK 未给出有效安全区时暂不定位按钮。检查真机按钮有无被互动栏遮住、能否进入本游戏及返回。
 - 两端包含 WebGL 抗锯齿与缩图多点采样，支持时开启 Canvas 2D 高质量平滑。检查真实后端和设备像素比，尤其是小图标、动画与失去 WebGL 上下文后的画面。仅更新插件不会改写已导出的作品，需重新导出。
 
-## 从 0.6.x 或更早版本升级
+## 从早期版本升级
 
-1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.7.0。
+1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.8.0。
 2. 旧配置未写 cardMode 时也会使用沉浸式。保留普通卡请在导出前设为 classic。检查模板身份、目标链接和音乐，再执行「检查兼容性」及「导出到本地工坊模板」。
 3. 检查卡面只出现一个进入完整游戏按钮。用真机验证导航栏、互动栏、底部文案、跳转环境和返回状态。已有模板若自行注入入口，先去重再导出。
 
@@ -33,13 +73,13 @@
 - **先保存再导出**　插件从磁盘读取。导出会写入目标模板的两端首页和运行模块。先提交或保存手工修改，遇到冲突按文件名核对差异，不要直接删除清单或锁文件。
 - **网络和隐私**　离线安装、初始化和兼容性检查不上传资源。执行 `transfer` 将通过指定的官方 CLI 向目标卡上传图片、音效。请确认上传权限和素材授权，勿将登录信息、预览码、转存回执、私有路径或实际 `card-export.json` 提交到公开仓库。
 - **交付边界**　插件只导出本地模板，推送、真机预览、提审和发布各自独立。卡面默认在右下角显示 FPS。公开投放前请决定是否关闭或从导出中移除诊断界面。
-- **输入和进度**　卡面接收宿主确认的点击，依赖滑动的游戏需要准备点击替代操作。落地页支持单指触摸。双端本地存档隔离，跨入口同步和云存档由游戏自己接入。
+- **输入和进度**　卡面接收宿主确认的点击，依赖滑动的游戏需要准备点击替代操作。落地页支持单指触摸。双端本地存档隔离，跨入口同步可用可选的云快照，游戏负责验证和应用。
 
 ## 安装
 
 选一种方式即可。公开仓库无需 GitHub 登录。安装前核对下载来源，Release 附件提供 SHA-256 校验值。
 
-下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.7.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.7.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.7.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
+下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.8.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.8.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.8.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
 
 ### 方法一 · 解压安装
 
@@ -79,10 +119,10 @@ node .\install.cjs "D:\Games\MyGame"
 
 ### 方法三 · Git Subtree
 
-适合需要持续同步的团队。以下命令固定使用 v0.7.0。要求本机有 Git Subtree，游戏在 Git 仓库中，工作区干净，目标目录不存在。在**游戏仓库根目录**执行，命令会在当前分支创建本地提交。团队成员拉取游戏后即可使用插件。
+适合需要持续同步的团队。以下命令固定使用 v0.8.0。要求本机有 Git Subtree，游戏在 Git 仓库中，工作区干净，目标目录不存在。在**游戏仓库根目录**执行，命令会在当前分支创建本地提交。团队成员拉取游戏后即可使用插件。
 
 ```sh
-git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.7.0 --squash
+git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.8.0 --squash
 ```
 
 ### 升级与回退
@@ -92,7 +132,7 @@ git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfo
 - 重新加载扩展并复测两个入口。切换插件不会恢复已写入的模板，不会重置构建号。工坊模板应单独做版本管理。
 
 ```sh
-git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.7.0 --squash
+git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.8.0 --squash
 node -p "require('./extensions/douyin-interest-card/package.json').version"
 ```
 

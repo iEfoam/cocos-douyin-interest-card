@@ -173,10 +173,27 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
             assert.equal(data.version,'1.0.10')
             assert.notEqual(data.tree.children[1].id,data.tree.children[2].id)
         }
+        const landing=()=>fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8')
+        assert.doesNotMatch(landing(),/useShareAppMessage|<Button|sdk.receive/)
+        assert.equal(fs.existsSync(this.app+'/cloud-database/manifest.json'),false)
+        this.config.sdk={login:true,cloud:true,ranking:true,share:true,challenge:true}
+        this.put('card-export.json',this.config)
+        assert.equal(run('export').version,'1.0.11')
+        assert.match(landing(),/useShareAppMessage/)
+        assert.doesNotMatch(landing(),/<Button/)
+        assert.match(fs.readFileSync(this.app+'/src/pages/index/index.config.ts','utf8'),/enableShareAppMessage/)
+        assert.doesNotMatch(fs.readFileSync(this.app+'/opencard/src/pages/index/index.tsx','utf8'),/useShareAppMessage|openType="share"/)
+        assert.deepEqual(JSON.parse(fs.readFileSync(this.app+'/cloud-database/manifest.json')).collections,['card_progress','card_scores'])
+        const acl=this.app+'/cloud-database/collections/card_progress.json'
+        const privateRule=fs.readFileSync(acl,'utf8')
+        assert.match(privateRule,/only_creator_read_write/)
+        fs.writeFileSync(acl,privateRule.replace('only_creator_read_write','all_read_creator_write'))
+        assert.throws(()=>run('export'),/权限冲突/)
+        fs.writeFileSync(acl,privateRule)
         this.put('template/src/pages/index/index.tsx','manual')
         assert.throws(()=>run('export'),/手动修改/)
         assert.equal(fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8'),'manual')
-        assert.equal(fs.readdirSync(this.root+'/ledger/fixture').length,2)
+        assert.equal(fs.readdirSync(this.root+'/ledger/fixture').length,3)
         console.log('PASS compiler, media, template, version, conflict')
     }
     // 用受控的 SDK、React 状态及 Taro 组件验证实际导出首页的按钮属性。
@@ -263,6 +280,7 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                     const s=new CardSession(face,data,scripts,policy,msg=>ready(msg))
                     s.attach(api);s.ready();s.show()
                     if(await Promise.race([wait,new Promise(resolve=>setTimeout(()=>resolve('timeout'),2500))]))throw Error('首帧失败')
+                    if(s.player.modules.get('cc').sys.interestCard!==s.sdk||!s.sdk.cloud)throw Error('SDK 未传给游戏')
                     const alpha=node.getContext('2d').getImageData(120,200,1,1).data[3]
                     if(face){
                         if(s.player.bottom?.name!=='Tap'||!s.player.host.backdrop)throw Error('底层未启用')

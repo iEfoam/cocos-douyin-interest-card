@@ -1,7 +1,7 @@
 {
   "name": "douyin-interest-card",
   "title": "抖音兴趣卡导出",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Creator 3.8 单场景 Canvas 2D 与 WebGL 全屏沉浸式兴趣卡导出工具",
   "package_version": 2,
   "editor": ">=3.8.0 <3.9.0",

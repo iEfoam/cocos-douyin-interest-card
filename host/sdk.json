@@ -1,0 +1,19 @@
+{
+    "login": false,
+    "cloud": false,
+    "ranking": false,
+    "share": false,
+    "challenge": false,
+    "shareButton": false,
+    "shareLabel": "分享给好友",
+    "favorite": false,
+    "follow": false,
+    "vibration": false,
+    "logs": false,
+    "rewarded": false,
+    "adUnitId": "",
+    "subscribe": false,
+    "templateIds": [],
+    "timeoutMs": 8000,
+    "rankLimit": 20
+}
