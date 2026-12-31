@@ -1,10 +1,11 @@
 // 落地页保留滑动、教学和正式存档。所有命中测试都使用画布局部坐标。
 import { useEffect, useState } from 'react'
 import { Canvas, Text, View } from '@tarojs/components'
-import Taro, { useDidHide, useDidShow, useReady, useUnload } from '@tarojs/taro'
-// SHARE_BEGIN
-import { useShareAppMessage } from '@tarojs/taro'
-// SHARE_END
+import Taro, { useDidHide, useDidShow, useReady, useUnload,
+    // SHARE_BEGIN
+    useShareAppMessage,
+    // SHARE_END
+} from '@tarojs/taro'
 // BUTTON_BEGIN
 import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
 // BUTTON_END
@@ -20,7 +21,11 @@ export default function IndexPage() {
     const [message, notify] = useState(policy.copy.preparing)
     const [session] = useState(() => new CardSession(false, data, scripts, policy, notify))
     // SHARE_BEGIN
-    useShareAppMessage(({ from }) => session.sdk.share(from))
+    useShareAppMessage(({ from }) => {
+        const share = session.sdk.share(from)
+        // 宿主要求落地页类型为字面量，菜单分享沿用默认列表。
+        return share.targetType === 2 ? { targetType: share.targetType, path: share.path } as const : {}
+    })
     // SHARE_END
     useReady(() => { session.attach(Taro, typeof tt === 'undefined' ? Taro : tt); session.ready() })
     useDidShow(() => {
