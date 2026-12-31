@@ -4,7 +4,8 @@ import {FrameDamage} from './damage.mjs'
 class SpriteBatch {
     get unsupported(){return SpriteBatch.unsupported}
     textures=new Map()
-    vertices=new Float32Array(1024*6*5)
+    stride=7
+    vertices=new Float32Array(1024*6*this.stride)
     stack=[]
     constructor(gl){this.gl=gl}
     init(){
@@ -23,17 +24,28 @@ class SpriteBatch {
             }finally{gl.deleteShader(shader)}
         }
         attach(gl.VERTEX_SHADER,`attribute vec4 xyuv;
-            attribute float opacity;
+            attribute vec3 sampling;
+            varying highp vec2 radius;
             uniform vec2 size;
             varying highp vec3 uv;
             void main(){
                 gl_Position=vec4(xyuv.xy/size*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
-                uv=vec3(xyuv.zw,opacity);
+                uv=vec3(xyuv.zw,sampling.x);
+                radius=sampling.yz;
             }`)
         attach(gl.FRAGMENT_SHADER,`precision highp float;
             uniform sampler2D sheet;
             varying highp vec3 uv;
-            void main(){gl_FragColor=texture2D(sheet,uv.xy)*uv.z;}`)
+            varying highp vec2 radius;
+            void main(){
+                if(radius.x+radius.y==0.){
+                    gl_FragColor=texture2D(sheet,uv.xy)*uv.z;
+                }else{
+                    vec2 crossOffset=vec2(radius.x,-radius.y);
+                    gl_FragColor=(texture2D(sheet,uv.xy-radius)+texture2D(sheet,uv.xy+radius)
+                        +texture2D(sheet,uv.xy-crossOffset)+texture2D(sheet,uv.xy+crossOffset))*(.25*uv.z);
+                }
+            }`)
         gl.linkProgram(program)
         if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
         gl.useProgram(program)
@@ -41,10 +53,10 @@ class SpriteBatch {
         this.limit=gl.getParameter(gl.MAX_TEXTURE_SIZE)
         gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer=gl.createBuffer())
         gl.bufferData(gl.ARRAY_BUFFER,this.vertices.byteLength,gl.DYNAMIC_DRAW)
-        for(const [name,count,start] of [['xyuv',4,0],['opacity',1,16]]){
+        for(const [name,count,start] of [['xyuv',4,0],['sampling',3,16]]){
             const index=gl.getAttribLocation(program,name)
             gl.enableVertexAttribArray(index)
-            gl.vertexAttribPointer(index,count,gl.FLOAT,false,20,start)
+            gl.vertexAttribPointer(index,count,gl.FLOAT,false,this.stride*Float32Array.BYTES_PER_ELEMENT,start)
         }
         gl.enable(gl.BLEND)
         gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
@@ -119,7 +131,8 @@ class SpriteBatch {
         out[i]=this.a*x+this.c*y+this.x
         out[i+1]=this.b*x+this.d*y+this.y
         out[i+2]=u;out[i+3]=v;out[i+4]=this.globalAlpha
-        this.used=i+5
+        out[i+5]=this.du;out[i+6]=this.dv
+        this.used=i+this.stride
     }
     drawImage(img,u,v,sw,sh,x,y,w,h){
         if(!(w>0&&h>0&&sw>0&&sh>0))throw SpriteBatch.unsupported
@@ -140,6 +153,12 @@ class SpriteBatch {
             this.entry.used=true
         }
         const tw=this.entry.w,th=this.entry.h,s=(u+sw)/tw,t=(v+sh)/th
+        // MSAA 只处理几何边缘。缩小时对精灵内部透明轮廓分区采样，
+        // 偏移最多半个纹素，避免整张图集生成 mipmap 带来的邻图串色。
+        const px=sw/(w*Math.sqrt(this.a*this.a+this.b*this.b))
+        const py=sh/(h*Math.sqrt(this.c*this.c+this.d*this.d))
+        this.du=Math.min(.5,Math.max(0,(px-1)*.5))/tw
+        this.dv=Math.min(.5,Math.max(0,(py-1)*.5))/th
         u/=tw;v/=th
         this.vertex(x,y,u,v);this.vertex(x+w,y,s,v);this.vertex(x,y+h,u,t)
         this.vertex(x,y+h,u,t);this.vertex(x+w,y,s,v);this.vertex(x+w,y+h,s,t)
@@ -149,7 +168,7 @@ class SpriteBatch {
         const gl=this.gl
         gl.bindTexture(gl.TEXTURE_2D,this.entry.texture)
         gl.bufferSubData(gl.ARRAY_BUFFER,0,this.vertices.subarray(0,this.used))
-        gl.drawArrays(gl.TRIANGLES,0,this.used/5)
+        gl.drawArrays(gl.TRIANGLES,0,this.used/this.stride)
         this.calls++
         this.used=0
     }

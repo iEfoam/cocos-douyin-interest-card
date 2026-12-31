@@ -28,6 +28,7 @@ export class Player {
         this.design=new nodes.Size(size.width,size.height)
         this.modules.set('cc',this.api())
         this.root=this.create(data.tree)
+        if(host.cover)this.backgroundSprite=this.root.children[0]
         this.root.setPosition(size.width*size.anchorX,size.height*size.anchorY)
         for(const [c,props] of this.pending)
             for(const [name,v] of Object.entries(props))c[name]=this.value(v)
@@ -154,6 +155,13 @@ export class Player {
         this.x=(w+left-right-width*this.scale)/2
         this.y=(h+top-bottom+height*this.scale)/2
         for(const widget of this.root.getComponentsInChildren(Widget))widget.updateAlignment()
+        // 只移动静态底图，始终从原尺寸计算。其他节点与触摸沿用同一安全区矩阵。
+        const bg=this.backgroundSprite,cover=this.host.cover
+        if(cover&&bg?.isValid&&bg.parent===this.root){
+            const factor=Math.max(w/cover.width,h/cover.height)/this.scale
+            bg.setScale(cover.sx*factor,cover.sy*factor,1)
+            bg.setPosition((w/2-this.x)/this.scale-width/2,(this.y-h/2)/this.scale-height/2,0)
+        }
     }
     sync(){
         if(!this.topologyDirty)return

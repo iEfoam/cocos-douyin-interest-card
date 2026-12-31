@@ -8,6 +8,13 @@ import data from '../../cardgame/data.json'
 import policy from '../../cardgame/host/policy.json'
 import './index.css'
 
+// ENTRY_BEGIN
+import type { ComponentProps, ComponentType } from 'react'
+import { Button as TaroButton } from '@tarojs/components'
+import { useCardSafeArea, resolveNavigateMiniProgramEnvType, type NavigateMiniProgramEnvType } from '@open-dy/vibecoding-sdk-opencard/interest-card/runtime/opencard'
+const Button = TaroButton as ComponentType<ComponentProps<typeof TaroButton> & DouyinOpenButtonExtras>
+// ENTRY_END
+
 // PERF_BEGIN
 type FrameSample = {
     view: typeof policy.fpsDisplay,
@@ -34,7 +41,16 @@ export default function IndexPage() {
     // PERF_END
     const [message, notify] = useState(policy.copy.preparing)
     const [session] = useState(() => new CardSession(true, data, scripts, policy, notify/*PERF_ARGS*/))
+    // ENTRY_BEGIN
+    const [envVersion, setEnvVersion] = useState<NavigateMiniProgramEnvType>()
+    const [position, setPosition] = useState<{left:string, top:string, width:string, height:string} | null>(null)
+    const entry = policy.immersive
+    useCardSafeArea(area => setPosition(session.safeArea(area)))
+    // ENTRY_END
     useCardTaro(taro => {
+        // ENTRY_BEGIN
+        setEnvVersion(resolveNavigateMiniProgramEnvType(taro))
+        // ENTRY_END
         session.attach(taro)
         return () => session.attach(undefined)
     })
@@ -44,7 +60,11 @@ export default function IndexPage() {
     useUnload(() => session.destroy())
     useEffect(() => () => session.destroy(), [session])
     return (
-        <View className="widget-root">
+        <View className="widget-root"
+            // ENTRY_BEGIN
+            style={{backgroundColor:entry.color}}
+            // ENTRY_END
+        >
             <View className="widget-body" __lynx_timing_flag="__lynx_timing_actual_fmp">
                 {!!policy.cardBackground && <Canvas id="cardbase" type="2d" className="cardgame-base" />}
                 <Canvas id="cardgameGL" type="webgl" className="cardgame-base" />
@@ -70,6 +90,17 @@ export default function IndexPage() {
                     </View>}
                 </View>}
                 {/* PERF_END */}
+                {/* ENTRY_BEGIN */}
+                {position && !message && <Button className="cardgame-full" style={position}
+                    hideBorder openType="navigateToMiniProgram" disabled={!envVersion}
+                    data-app-id={APP_ID} data-path="pages/index/index?entry=card" data-env-version={envVersion}>
+                    <View className={entry.motion && envVersion ? 'cardgame-full-face cardgame-full-live' : 'cardgame-full-face'}>
+                        <View className="cardgame-full-stud" />
+                        <Text className="cardgame-full-label">{entry.label}</Text>
+                        <View className="cardgame-full-stud" />
+                    </View>
+                </Button>}
+                {/* ENTRY_END */}
                 {!!message && <View className="cardgame-notice" onClick={() => session.retry()}>
                     <Text>{message}</Text>
                 </View>}

@@ -1,4 +1,12 @@
 {
+    "immersive": {
+        "coverBackground": true,
+        "gap": 6,
+        "buttonWidth": 156,
+        "buttonHeight": 44,
+        "label": "进入完整游戏",
+        "motion": true
+    },
     "font": "sans-serif",
     "pixelRatioLimit": 3,
     "canvasPixels": 3600000,

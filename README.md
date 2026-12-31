@@ -1,14 +1,30 @@
 # Cocos Creator 3.8 · 抖音兴趣卡导出插件
 
-把一个以 Canvas 为入口的 2D 游戏场景导出到抖音工坊的**信息流小卡**和**完整落地页**。适合主要靠点击操作的游戏。插件读取已保存的场景、Prefab 和脚本，在目标模板中生成 Canvas 2D 运行代码，在支持 WebGL 的宿主上自动尝试精灵批绘，仅覆盖部分 Creator 功能。建议先用代表性关卡检查兼容性。
+把一个以 Canvas 为入口的 2D 游戏场景导出到抖音工坊的**全屏沉浸式卡面**和**完整落地页**。适合主要靠点击操作的游戏。插件读取已保存的场景、Prefab 和脚本，在目标模板中生成 Canvas 2D 运行代码，在支持 WebGL 的宿主上自动尝试精灵批绘，仅覆盖部分 Creator 功能。建议先用代表性关卡检查兼容性。
 
-**[下载 v0.6.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.6.0/douyin-interest-card-v0.6.0.zip)** · [发行说明与校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.6.0) · [首次接入](#第一次接入) · [注意事项](#安装和导出前请看) · [常见问题](#常见问题)
+**[下载 v0.7.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.7.0/douyin-interest-card-v0.7.0.zip)** · [发行说明](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.7.0) · [SHA-256 校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.7.0/SHA256SUMS.txt) · [首次接入](#第一次接入) · [注意事项](#安装和导出前请看) · [常见问题](#常见问题)
 
-## 从 0.5.x 升级
+## 0.7.0 沉浸式导出
 
-- 更新整个插件目录并重启 Creator。保留原工程配置，重新检查兼容性并导出。自定义模板需同步小卡和落地页的画布、会话及运行时代码，单独更新脚本无法启用新图层。
-- 导出时移除 FPS 浮层的环境变量已更名为 `INTEREST_CARD_DIAGNOSTICS=0`。请更新原有构建脚本，旧变量不再生效。未设置时小卡默认显示读数。
-- 在小卡进入落地页、窗口变化和返回前台后检查画布尺寸及触点。画布尚未就绪时按 `host/policy.json` 的 `queryDelay`（默认 250 毫秒）和 `queryTries`（默认 12）有限重试。请分别测试 WebGL 可用和不可用的设备。
+- 新建配置和未指定 cardMode 的项目默认按 `immersive` 导出。已有普通卡首次使用新版前，确认是否升级。需要保留旧形态时，在 card-export.json 顶层明确设置 `"cardMode": "classic"`。已是沉浸式的模板不能只切换首页回退。
+- 支持开放域 post 动态自定义模板。核对 config/card-routing.json、feed/feed-card.json 和 SDK 提供的 useCardSafeArea、resolveNavigateMiniProgramEnvType、原生 Button 与 APP_ID。完整页和卡面 ID 必须不同，ContentInfoList 中唯一的目标须为 pages/index/index 并带本作品真实的 HTTPS 分享链接。导出沿用目标模板身份和链接，不会创建工坊项目。
+- 主题色优先取顶层 primaryColor，未配置则沿用模板 PrimaryColor，再缺省用白色。格式为 #RRGGBB。配乐沿用模板 BgMusicUrl 或顶层 bgMusicUrl 指定的已授权 HTTPS 地址。缺失时补齐本游戏配置，不复用其他作品资源。
+- 导出写入 CardRenderMode 数字 1 和沉浸式 schema，移除普通卡专用背景、推荐文案、旧入口与旧音乐配置。未编辑的旧 schema 归档在模板 .tmp/creator-card/ 下。若发现旧校验器或冲突，先核对模板版本和本地修改。
+- SDK 安全区决定主体可用范围，主体以整屏横向中线等比适配。默认以主题色铺底。首个子节点为居中、无交互、无子节点和脚本、覆盖设计尺寸的纯 Sprite 时，自动等比铺满底图，超出部分裁切。复杂场景可自行适配背景。卡面仅提供一个「进入完整游戏」原生入口，跳转环境由 SDK 解析，固定热区内播放一次入场和按压反馈。完整页不重复添加入口。
+- policy.immersive 可逐项覆盖。gap 默认 6，须非负。buttonWidth 和 buttonHeight 默认 156、44，按逻辑像素计，宽至少 144 且不小于高，高至少 40，须适合最小目标屏幕。label 默认为「进入完整游戏」，允许 2 至 6 个非空白字符。motion、coverBackground 默认均为 true，可分别关闭入场动画和自动背景铺满。SDK 未给出有效安全区时暂不定位按钮。检查真机按钮有无被互动栏遮住、能否进入本游戏及返回。
+- 两端包含 WebGL 抗锯齿与缩图多点采样，支持时开启 Canvas 2D 高质量平滑。检查真实后端和设备像素比，尤其是小图标、动画与失去 WebGL 上下文后的画面。仅更新插件不会改写已导出的作品，需重新导出。
+
+## 从 0.6.x 或更早版本升级
+
+1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.7.0。
+2. 旧配置未写 cardMode 时也会使用沉浸式。保留普通卡请在导出前设为 classic。检查模板身份、目标链接和音乐，再执行「检查兼容性」及「导出到本地工坊模板」。
+3. 检查卡面只出现一个进入完整游戏按钮。用真机验证导航栏、互动栏、底部文案、跳转环境和返回状态。已有模板若自行注入入口，先去重再导出。
+
+### 0.5.x 用户附加检查
+
+- 更新整个插件目录并重启 Creator。保留原工程配置，重新检查兼容性并导出。自定义模板需同步卡面和落地页的画布、会话及运行时代码，单独更新脚本无法启用新图层。
+- 导出时移除 FPS 浮层的环境变量已更名为 `INTEREST_CARD_DIAGNOSTICS=0`。请更新原有构建脚本，旧变量不再生效。未设置时卡面默认显示读数。
+- 在卡面进入落地页、窗口变化和返回前台后检查画布尺寸及触点。画布尚未就绪时按 `host/policy.json` 的 `queryDelay`（默认 250 毫秒）和 `queryTries`（默认 12）有限重试。请分别测试 WebGL 可用和不可用的设备。
 
 ## 安装和导出前请看
 
@@ -16,18 +32,18 @@
 - **准备两个不同目录**　插件装在原 Creator 工程。导出目标是该游戏已绑定的独立工坊模板。每个游戏使用自己的 projectId、模板、UUID 和版本基线，避免素材、存档或版本串用。
 - **先保存再导出**　插件从磁盘读取。导出会写入目标模板的两端首页和运行模块。先提交或保存手工修改，遇到冲突按文件名核对差异，不要直接删除清单或锁文件。
 - **网络和隐私**　离线安装、初始化和兼容性检查不上传资源。执行 `transfer` 将通过指定的官方 CLI 向目标卡上传图片、音效。请确认上传权限和素材授权，勿将登录信息、预览码、转存回执、私有路径或实际 `card-export.json` 提交到公开仓库。
-- **交付边界**　插件只导出本地模板，推送、真机预览、提审和发布各自独立。小卡默认在右下角显示 FPS。公开投放前请决定是否关闭或从导出中移除诊断界面。
-- **输入和进度**　小卡接收宿主确认的点击，依赖滑动的游戏需要准备点击替代操作。落地页支持单指触摸。双端本地存档隔离，跨入口同步和云存档由游戏自己接入。
+- **交付边界**　插件只导出本地模板，推送、真机预览、提审和发布各自独立。卡面默认在右下角显示 FPS。公开投放前请决定是否关闭或从导出中移除诊断界面。
+- **输入和进度**　卡面接收宿主确认的点击，依赖滑动的游戏需要准备点击替代操作。落地页支持单指触摸。双端本地存档隔离，跨入口同步和云存档由游戏自己接入。
 
 ## 安装
 
 选一种方式即可。公开仓库无需 GitHub 登录。安装前核对下载来源，Release 附件提供 SHA-256 校验值。
 
-下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.6.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.6.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.6.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
+下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.7.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.7.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.7.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
 
 ### 方法一 · 解压安装
 
-1. 下载上面的专用 ZIP，解压得到 `douyin-interest-card` 文件夹。把整个文件夹放进原工程的 `extensions/`，没有该目录时先创建。GitHub 自动生成的 Source code 压缩包外层目录带版本号，使用时先改名。
+1. 使用与目标版本一致的专用 ZIP，解压得到 `douyin-interest-card` 文件夹。把整个文件夹放进原工程的 `extensions/`，没有该目录时先创建。GitHub 自动生成的 Source code 压缩包外层目录带版本号，使用时先改名。
 2. 核对目录结构，避免多套一层。
 
 ```text
@@ -63,10 +79,10 @@ node .\install.cjs "D:\Games\MyGame"
 
 ### 方法三 · Git Subtree
 
-适合需要持续同步的团队。要求本机有 Git Subtree，游戏在 Git 仓库中，工作区干净，目标目录不存在。在**游戏仓库根目录**执行，命令会在当前分支创建本地提交。团队成员拉取游戏后即可使用插件。
+适合需要持续同步的团队。以下命令固定使用 v0.7.0。要求本机有 Git Subtree，游戏在 Git 仓库中，工作区干净，目标目录不存在。在**游戏仓库根目录**执行，命令会在当前分支创建本地提交。团队成员拉取游戏后即可使用插件。
 
 ```sh
-git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.6.0 --squash
+git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.7.0 --squash
 ```
 
 ### 升级与回退
@@ -76,7 +92,7 @@ git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfo
 - 重新加载扩展并复测两个入口。切换插件不会恢复已写入的模板，不会重置构建号。工坊模板应单独做版本管理。
 
 ```sh
-git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.6.0 --squash
+git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.7.0 --squash
 node -p "require('./extensions/douyin-interest-card/package.json').version"
 ```
 
@@ -96,6 +112,7 @@ node -p "require('./extensions/douyin-interest-card/package.json').version"
   "scene": "assets/Scenes/Main.scene",
   "canvas": "Canvas",
   "title": "示例游戏",
+  "cardMode": "immersive",
   "projectId": "",
   "template": "",
   "baseline": "1.0.0",
@@ -133,7 +150,7 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 
 ### WebGL 精灵批绘
 
-小卡和落地页首帧挂载透明 WebGL 画布。宿主提供同尺寸独立节点时，对前景最下方连续的精灵优先尝试 WebGL 1。背景和文字、界面、事件仍沿用 Canvas 2D。展开小卡 FPS 查看当前帧的 `WebGL` 或 `2D`。已安装的旧包需重新导出模板后才有新后端。
+卡面和落地页首帧挂载透明 WebGL 画布。宿主提供同尺寸独立节点时，对前景最下方连续的精灵优先尝试 WebGL 1。背景和文字、界面、事件仍沿用 Canvas 2D。展开卡面 FPS 查看当前帧的 `WebGL` 或 `2D`。已安装的旧包需重新导出模板后才有新后端。
 
 - `runtime/webgl.mjs` 使用 RGBA / RGBA / UNSIGNED_BYTE、预乘透明度、线性过滤和原分辨率。只合并相邻同纹理精灵，不重新排序。无变化时保留上一帧，退出对应分层时清空，释放不再使用的纹理。
 - 需要透明、抗锯齿、高精度片元着色和保留绘图缓冲。设备无法提供或编译、上传失败时回到 2D。文字、矢量、复杂裁剪等不兼容内容整段交还原画布。收到上下文恢复事件时重建批绘资源。
@@ -144,7 +161,7 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 
 动态场景复用本次扫描的纹理查询结果。插入、删除时保留其余节点的相对顺序，换序时按旧位置和新位置重画交叠内容。自定义渲染器的 `keep(sp,frame,row)` 可以返回本帧纹理，`sprite(sp,x,y,w,h,row)` 通过 `row?.source` 获取。无扫描的离屏绘制仍需自行查图。
 
-v0.6.0 默认在小卡右下角常驻一行浅色读数。点一下展开诊断，再点一次收起。静态场景休眠时的 **0 FPS 表示游戏已经停止请求帧**。持续运行的 update、动画或定时任务仍可能产生帧。读数反映游戏回调频率，无法直接判断屏幕实际呈现、温度或电量。
+默认在卡面右下角常驻一行浅色读数。点一下展开诊断，再点一次收起。静态场景休眠时的 **0 FPS 表示游戏已经停止请求帧**。持续运行的 update、动画或定时任务仍可能产生帧。读数反映游戏回调频率，无法直接判断屏幕实际呈现、温度或电量。
 
 在游戏根目录的 `card-export.json` 里合并下面的 `policy`，已有设置请保留。只需填写要覆盖的字段。
 
@@ -167,7 +184,7 @@ v0.6.0 默认在小卡右下角常驻一行浅色读数。点一下展开诊断�
 
 - `visible` 为布尔值。`position` 支持 `bottom-right`、`bottom-left`、`top-right` 和 `top-left`。距所选角的横纵边距各 0–64 px，字号 9–20 px，颜色使用六位十六进制，透明度 0–1。避免覆盖游戏按钮。
 - `policy.fps` 仍然控制固定目标帧率。`policy.sampleIntervalMs` 控制运行中统计窗口，默认 1000 毫秒。显示层不新增独立定时器或网络上报。
-- 自定义小卡宿主可在持有的 CardSession 实例上动态切换。内置小卡页面已连接第六个参数的报告回调，关闭时回调收到 null。未传回调的实例不创建采样器。下例中 session 指小卡页面持有的实例，游戏脚本中没有这个全局变量。
+- 自定义卡面宿主可在持有的 CardSession 实例上动态切换。内置卡面页面已连接第六个参数的报告回调，关闭时回调收到 null。未传回调的实例不创建采样器。下例中 session 指卡面页面持有的实例，游戏脚本中没有这个全局变量。
 
 ```ts
 session.setFPS(false)
@@ -211,9 +228,9 @@ node test/smoke.cjs
 
 - 同一轮 Hook 清理后注入相同宿主时复用会话。更换宿主、实际卸载仍清理旧会话，不共享账号或棋局。
 - 派生自组件的脚本可以显式将 `cardUpdatesPaused` 设为 true 冻结 update 和 lateUpdate，默认 false。任务和触摸仍可运行，改回 false 后唤醒。未知脚本不会自动降帧。绘制保留前帧，局部重绘避免因小范围相交把大片静态区域合并重画。
-- 可在开发页将回调作为 CardSession 第六个参数接收 FrameMeter 快照。policy.sampleIntervalMs 为正数，默认 1000 毫秒。首次、休眠和恢复时即时报告，运行时按窗口聚合。fps 表示游戏回调频率，drawFps 表示发生画布提交的帧频率，peak 是该窗口最大回调间隔毫秒数。会话编号仅在本次 JS 环境内有效。无独立轮询或网络上传，v0.5.0 起内置小卡默认显示读数。
+- 可在开发页将回调作为 CardSession 第六个参数接收 FrameMeter 快照。policy.sampleIntervalMs 为正数，默认 1000 毫秒。首次、休眠和恢复时即时报告，运行时按窗口聚合。fps 表示游戏回调频率，drawFps 表示发生画布提交的帧频率，peak 是该窗口最大回调间隔毫秒数。会话编号仅在本次 JS 环境内有效。无独立轮询或网络上传，v0.5.0 起内置卡面默认显示读数。
 
-## 0.3.0 小卡分层与刷新率
+## 0.3.0 卡面分层与刷新率
 
 - 可将 policy.cardBackground 设为 Canvas 的第一个子节点名称，默认空字符串关闭。背景子树按原顺序绘制，有变化时刷新，输入仍交给上层。节点改序、根节点自身绘图、第二层尺寸不符或不可用时退回单层。两层都用完整像素比，额外占用一张同尺寸画布。自定义宿主可复用 FrameDamage.pair 并自行指定安全的底层节点。
 - 默认沿用固定 fps。自适应项目可指定 `"refresh":{"standard":60,"preferred":120,"probeMs":500,"enterHz":114,"exitHz":105,"middle":{"fps":90,"enterHz":86,"exitHz":78}}`。单位为 Hz 和毫秒，探测周期须为正。各档退出阈值大于前档目标且小于进入阈值，进入阈值不超过该档目标。middle 可省略，定时器使用 standard。点击唤醒后重新探测，静止和隐藏仍按原策略停帧。

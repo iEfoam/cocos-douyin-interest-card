@@ -3,6 +3,7 @@ import {SpriteLayer} from '../runtime/webgl.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {FrameClock,CardBinding,FrameMeter} from './clock.mjs'
 import {SafeViewport} from '../runtime/nodes.mjs'
+import {CardViewport} from './viewport.mjs'
 import {Player} from '../runtime/player.mjs'
 import {CardStorage,CardAtlas,CardEffects} from './resources.mjs'
 export class CardSession {
@@ -11,6 +12,22 @@ export class CardSession {
     constructor(face,data,scripts,policy,notify,report){
         if(report)this.meter=new FrameMeter(report,policy.sampleIntervalMs,policy.fpsDisplay)
         Object.assign(this,{face,data,scripts,policy,notify})
+    }
+    safeArea(area){
+        if(!this.face)return null
+        const next=CardViewport.measure(area,this.policy.immersive)
+        if(!next)return this.region?.button??null
+        const old=this.region
+        if(old&&Object.keys(next.button).every(key=>next.button[key]===old.button[key]))next.button=old.button
+        this.region=next
+        if(this.player&&(!old||old.side!==next.side||old.top!==next.top||old.bottom!==next.bottom)){
+            const {host}=this.player
+            this.cancel()
+            host.insets=CardViewport.insets(next,host.width,host.height)
+            this.player.resize(host.width,host.height)
+            this.wake('安全区')
+        }
+        return next.button
     }
     // 只改变读数，不唤醒画布。
     setFPS(visible,options){this.meter?.setFPS(visible,options)}
@@ -74,12 +91,16 @@ export class CardSession {
         this.clock=new FrameClock(this.policy.refresh??{standard:this.policy.fps,preferred:this.policy.fps},this.nativeFrame||this.globalFrame)
         const {node,width,height}=rect,{api,policy}=this
         const info=api.getSystemInfoSync?.()??{}
-        const pixelRatio=Math.min(Math.max(info.pixelRatio||1,info.devicePixelRatio||1),
+        const ratios=[info.pixelRatio,info.devicePixelRatio].map(Number).filter(n=>Number.isFinite(n)&&n>=1)
+        const density=Math.max(1,...ratios)
+        const fallback=density===1&&/android|ios/i.test(info.platform)
+        const pixelRatio=Math.min(fallback?policy.pixelRatioLimit:density,
             policy.pixelRatioLimit,policy.canvasEdge/Math.max(width,height),Math.sqrt(policy.canvasPixels/(width*height)))
         node.width=Math.round(width*pixelRatio)
         node.height=Math.round(height*pixelRatio)
-        const insets=this.face?{}:SafeViewport.measure(rect,info).insets
+        const insets=this.face?CardViewport.insets(this.region,width,height):SafeViewport.measure(rect,info).insets
         const size={width,height,pixelRatio,insets,ctx:node.getContext('2d')}
+        size.cover=this.face&&policy.immersive?.cover
         size.background=this.face&&policy.cardBackground
         size.backdrop=size.background?FrameDamage.pair(rect,base,node.width,node.height,size.ctx):undefined
         this.meter?.mount(!this.player||this.canvas!==node)

@@ -64,6 +64,18 @@ export class Mask extends CardComponent {
 // 不读回像素。使用源场景的遮罩、九宫格、字体、透明度和 RG 相对变换。
 export class CanvasRenderer {
     passes=0
+    get ctx(){return this.context}
+    set ctx(value){
+        this.context=value
+        // 改写画布尺寸会重置采样状态。前景、底图和离屏缓存重新绑定时统一恢复。
+        if(!value)return
+        try{if(value.imageSmoothingEnabled===false)value.imageSmoothingEnabled=true}
+        catch{/* 宿主将平滑开关设为只读时仍可单独尝试质量选项 */}
+        try{
+            if('imageSmoothingQuality' in value&&value.imageSmoothingQuality!=='high')
+                value.imageSmoothingQuality='high'
+        }catch{/* 旧宿主可能只支持默认插值 */}
+    }
     constructor(ctx,images,font){Object.assign(this,{ctx,images,font});this.resetText()}
     resetText(){this.metrics=new WeakMap()}
     // 一层画布独立保留一份状态。遮罩和无法安全界定的材质发生变化时重绘整层。

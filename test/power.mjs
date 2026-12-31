@@ -7,6 +7,31 @@ import {CardSession} from '../host/session.mjs'
 import {CardAtlas} from '../host/resources.mjs'
 import {SafeViewport,Node,UITransform,Label} from '../runtime/nodes.mjs'
 const policy=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
+const {CardViewport}=await import('../host/viewport.mjs')
+const {default:Immersive}=await import('../lib/immersive.cjs')
+const {Player}=await import('../runtime/player.mjs')
+const box={width:360,height:640,anchorX:.5,anchorY:.5}
+const first={x:0,y:0,sx:1,sy:1,components:{Sprite:{frame:{}},UITransform:box},children:[],scripts:[]}
+const scene={children:[first],components:{UITransform:box}}
+const cover=Immersive.background(scene)
+assert.equal(cover.width,360)
+first.components.Button={}
+assert.equal(Immersive.background(scene),null)
+const bg=new Node('sky'),root=new Node('stage')
+bg.parent=root
+const layout={design:box,root,backgroundSprite:bg,damage:{reset(){}},host:{cover}}
+for(const [w,h] of [[375,732],[320,568],[430,932],[375,732]]){
+    const region=CardViewport.measure({width:w,height:h,safeArea:{left:0,right:w,top:80,bottom:h-70},
+        avoidAreas:[{type:'actionBar',left:w-48,right:w,top:200,bottom:h-72}]},policy.immersive)
+    layout.host.insets=CardViewport.insets(region,w,h)
+    Player.prototype.resize.call(layout,w,h)
+    const {x,y,scale}=layout
+    assert.ok(Math.abs(x+180*scale-w/2)<.001)
+    assert.ok(y<parseFloat(region.button.top)*h/100&&y-640*scale>=85.99)
+    assert.ok(Math.abs(y-(320+bg.position.y)*scale-h/2)<.001)
+    assert.ok(bg.scale.x===bg.scale.y&&360*bg.scale.x*scale>=w-.001&&640*bg.scale.y*scale>=h-.001)
+}
+assert.equal(CardViewport.measure({},policy.immersive),null)
 const screen={safeArea:{top:47,left:0,right:390,bottom:810}}
 const full=SafeViewport.measure({width:390,height:844,navHeight:89},screen)
 const below=SafeViewport.measure({width:390,height:755,top:89},screen)
