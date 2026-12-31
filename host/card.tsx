@@ -11,7 +11,8 @@ import './index.css'
 // PERF_BEGIN
 type FrameSample = {
     view: typeof policy.fpsDisplay,
-    phase: string, session: number, mounts: number, rebuilds: number, wakes: number, reason: string,
+    backend: string, phase: string, session: number, mounts: number, rebuilds: number, wakes: number, reason: string,
+    p95: number | null, p99: number | null, scanPeak: number, drawPeak: number, changedPeak: number,
     fps: number | null, drawFps: number | null, peak: number, target: number, layered: boolean
 }
 // PERF_END
@@ -46,6 +47,7 @@ export default function IndexPage() {
         <View className="widget-root">
             <View className="widget-body" __lynx_timing_flag="__lynx_timing_actual_fmp">
                 {!!policy.cardBackground && <Canvas id="cardbase" type="2d" className="cardgame-base" />}
+                <Canvas id="cardgameGL" type="webgl" className="cardgame-base" />
                 <Canvas id="cardgame" type="2d" className="cardgame-canvas"
                     onClick={event => session.click(event)} />
                 {/* PERF_BEGIN */}
@@ -57,9 +59,12 @@ export default function IndexPage() {
                     }}>{sample.fps ?? '–'} FPS</Text>
                     {expanded && <View className="cardgame-detail">
                         <Text className="cardgame-line">{sample.phase}</Text>
-                        <Text className="cardgame-line">{data.version} · {sample.layered ? '双层' : '单层'}</Text>
+                        <Text className="cardgame-line">{data.version} · {sample.backend} · {sample.layered ? '分层' : '单层'}</Text>
                         <Text className="cardgame-line">目标 {sample.target} · 绘制 {sample.drawFps ?? '–'}/秒</Text>
                         <Text className="cardgame-line">最长间隔 {sample.peak} ms</Text>
+                        <Text className="cardgame-line">间隔 P95 {sample.p95 ?? '–'} · P99 {sample.p99 ?? '–'} ms</Text>
+                        <Text className="cardgame-line">扫描峰值 {sample.scanPeak} · 绘制 {sample.drawPeak} ms</Text>
+                        <Text className="cardgame-line">变化节点峰值 {sample.changedPeak}</Text>
                         <Text className="cardgame-line">实例 {sample.session} · 挂载 {sample.mounts} · 重建 {sample.rebuilds}</Text>
                         <Text className="cardgame-line">唤醒 {sample.wakes} · {sample.reason}</Text>
                     </View>}

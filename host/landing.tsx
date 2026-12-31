@@ -21,6 +21,8 @@ export default function IndexPage() {
             <CustomNavSpace />
             <View catchMove className="relative flex-1 w-full overflow-hidden"
                 style={{touchAction: 'none', overscrollBehavior: 'none'}}>
+            <Canvas id="cardgameGL" canvasId="cardgameGL" type="webgl" className="absolute inset-0 h-full w-full"
+                style={{pointerEvents: 'none'}} />
             <Canvas id="cardgame" canvasId="cardgame" type="2d" disableScroll className="absolute inset-0 h-full w-full"
                 style={{touchAction: 'none'}}
                 onTouchStart={event => session.touch('start', event)}

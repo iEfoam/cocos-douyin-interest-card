@@ -5,8 +5,15 @@ import {FrameClock,FrameMeter,CardBinding} from '../host/clock.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {CardSession} from '../host/session.mjs'
 import {CardAtlas} from '../host/resources.mjs'
-import {Node,UITransform,Label} from '../runtime/nodes.mjs'
+import {SafeViewport,Node,UITransform,Label} from '../runtime/nodes.mjs'
 const policy=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
+const screen={safeArea:{top:47,left:0,right:390,bottom:810}}
+const full=SafeViewport.measure({width:390,height:844,navHeight:89},screen)
+const below=SafeViewport.measure({width:390,height:755,top:89},screen)
+assert.deepEqual(full.insets,{left:0,right:0,top:0,bottom:34})
+assert.deepEqual(below.insets,full.insets)
+assert.deepEqual(SafeViewport.vertical(755,.5,full.insets,10),{top:735,center:34,half:701})
+assert.equal(SafeViewport.measure({width:390,height:844},screen,89).navHeight,89)
 class Fixture {
     pending=new Map()
     now=0
@@ -93,6 +100,31 @@ class Fixture {
         assert.equal(this.pending.size,0)
         console.log({hz,staticRedraws:0,updates:measured,unchangedRedraws:0})
     }
+    damage(){
+        const damage=new FrameDamage()
+        const box={width:10,height:10,anchorX:.5,anchorY:.5}
+        const frame=(order,mask)=>{
+            damage.begin(500,200)
+            for(const key of order){
+                const row=damage.state(key)
+                damage.commit(row,box,1,0,0,1,key*40,50,0,mask===key)
+            }
+            return damage.finish()
+        }
+        assert.equal(frame([1,2,3]),true)
+        assert.equal(frame([1,2,3]),false)
+        frame([2,3])
+        assert.equal(damage.changes,1)
+        assert.equal(damage.visible(3),false)
+        frame([1,2,3])
+        assert.equal(damage.visible(2),false)
+        frame([3,1,2])
+        assert.equal(damage.visible(1),true)
+        assert.equal(damage.visible(2),true)
+        frame([3,1,2],3)
+        frame([1,3,2],3)
+        assert.equal(damage.full,true)
+    }
     async binding(){
         const gate=new CardBinding(),rows=[]
         let detached=0
@@ -107,12 +139,21 @@ class Fixture {
         meter.mount(true)
         for(let n=0;n<=120;n++)meter.tick(Math.round(1000*n/120),120,'动画',n%2===0,false,true)
         assert.equal(rows.length,2)
+        assert.equal(rows[1].p95,9)
+        assert.equal(rows[1].p99,9)
         assert.equal(rows[1].fps,120)
         assert.equal(rows[1].drawFps,60)
         meter.tick(1008,120,'休眠',false,true,true)
         assert.equal(rows[2].fps,0)
         meter.wake('触摸')
+        const paint={}
+        meter.beginFrame(paint)
+        paint.meter.scan=1.2
+        paint.meter.draw=3.4
+        paint.meter.changed=15
         meter.tick(90000,120,'操作',true,false,true)
+        assert.equal(rows[3].p95,null)
+        assert.deepEqual([rows[3].scanPeak,rows[3].drawPeak,rows[3].changedPeak],[1.2,3.4,15])
         assert.equal(rows[3].peak,0)
         assert.equal(rows[3].reason,'触摸')
         const defaults=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
@@ -185,6 +226,35 @@ try{
         await f.binding()
         f.adaptive()
         f.layers()
+        f.damage()
         f.atlas()
     }
 }finally{Date.now=original}
+
+// 首次零宽、重测成功、窗口变化、卸载后迟到的回执。
+{
+    const {SpriteLayer}=await import('../runtime/webgl.mjs')
+    let change,reply,calls=0
+    const api={
+        onWindowResize(fn){change=fn},
+        offWindowResize(fn){assert.equal(change,fn);change=null},
+        createSelectorQuery(){return {select(){return this},fields(){return this},exec(fn){reply=fn}}}
+    }
+    const wait=()=>new Promise(done=>setTimeout(done,8))
+    const stop=SpriteLayer.observe(api,{queryTries:4,queryDelay:5},['#front','#gpu'],true,rows=>{
+        calls++
+        return rows[1].width===rows[0].width
+    })
+    const main={node:{},width:375,height:812}
+    await wait()
+    reply([main,{width:0}])
+    await wait()
+    reply([main,{width:375}])
+    assert.equal(calls,2)
+    change()
+    await wait()
+    stop()
+    reply([main,{width:375}])
+    assert.equal(calls,2)
+    assert.equal(change,null)
+}

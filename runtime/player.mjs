@@ -149,9 +149,10 @@ export class Player {
         this.damage.reset()
         this.baseDamage?.reset()
         const {width,height}=this.design
-        this.scale=Math.min(w/width,h/height)
-        this.x=(w-width*this.scale)/2
-        this.y=(h+height*this.scale)/2
+        const {left=0,right=0,top=0,bottom=0}=this.host.insets??{}
+        this.scale=Math.min((w-left-right)/width,(h-top-bottom)/height)
+        this.x=(w+left-right-width*this.scale)/2
+        this.y=(h+top-bottom+height*this.scale)/2
         for(const widget of this.root.getComponentsInChildren(Widget))widget.updateAlignment()
     }
     sync(){
@@ -222,6 +223,33 @@ export class Player {
             this.bottom=this.basePath=this.baseNodes=this.baseDamage=undefined
             this.damage.reset()
             host.backdrop?.clearRect(0,0,w,h)
+        }
+        // GPU 层仅接管最下方连续精灵子树。文字、路径或遮罩留给原渲染器。
+        const gpu=host.gpu
+        if(gpu){
+            const prefix=this.spritePrefix??=[]
+            prefix.length=0
+            if(!gpu.failed&&!root.getComponent(display.Sprite)&&!root.getComponent(nodes.Label)&&
+                !root.getComponent(display.Graphics)&&!root.getComponent(display.Mask)){
+                for(const n of root.children){
+                    if(!n.active||!n.isValid||paint.exclude?.has(n))continue
+                    if(n.getComponent(nodes.Label)?.enabled||n.getComponent(display.Mask)?.enabled||
+                        n.getComponent(display.Graphics)?.enabled||n.getComponent(display.Sprite)?.spriteFrame?.panel)break
+                    prefix.push(n)
+                    // 一个容器内可能带有文字。留在下一层的节点不跨过容器合批。
+                    if(n.children.length)break
+                }
+            }
+            const target=prefix[0]
+            const active=gpu.present(paint,root,target?[target]:null,w,h,k,k,x,y,atlas.revision,prefix)
+            if(active){
+                paint.exclude=new Set(paint.exclude)
+                for(const n of prefix)paint.exclude.add(n)
+            }
+            if(this.gpuTarget!==(active?target:null)){
+                this.damage.reset()
+                this.gpuTarget=active?target:null
+            }
         }
         try{paint.present(this.damage,root,w,h,k,k,x,y,atlas.revision)}
         finally{paint.exclude=undefined}

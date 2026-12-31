@@ -16,6 +16,30 @@ export class Rect {
     get yMax(){return this.y+this.height}
     contains(v){return v.x>=this.x&&v.x<=this.xMax&&v.y>=this.y&&v.y<=this.yMax}
 }
+// 屏幕安全区先与实测画布相交。导航已占位时 rect.top 已经包含该高度，
+// 只有全屏背景模式才传入画布内部的导航遮挡高度。
+export class SafeViewport {
+    static measure(rect,info,previous=0){
+        const {width,height,left=0,top=0}=rect
+        const measured=Number(rect.navHeight)
+        const navHeight=measured>0&&measured<height?measured:previous>0&&previous<height?previous:0
+        const safe=info.safeArea
+        const inset=n=>Number.isFinite(n)?Math.max(0,n):0
+        const insets={
+            left:inset(safe?.left-left),right:inset(left+width-safe?.right),
+            top:inset(safe?.top-top-navHeight),bottom:inset(top+height-safe?.bottom)
+        }
+        if(insets.left+insets.right>=width)insets.left=insets.right=0
+        if(insets.top+insets.bottom>=height-navHeight)insets.top=insets.bottom=0
+        return {navHeight,insets}
+    }
+    // 返回以可见区域中心为原点的父节点局部坐标，间距使用宿主逻辑像素。
+    static vertical(height,unit,insets={},gap=0){
+        const {top=0,bottom=0}=insets
+        return {top:(height/2-top-gap)/unit,center:(bottom-top)/(2*unit),
+            half:Math.max(0,(height-top-bottom)/2-gap)/unit}
+    }
+}
 export class Size { constructor(width,height){Object.assign(this,{width,height})} }
 export class Color {
     constructor(...args){this.set(...args)}

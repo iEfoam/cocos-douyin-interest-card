@@ -36,13 +36,13 @@ export class FrameClock {
         if(this.next<=now)this.next=now+this.period
     }
     // 两个宿主共享同一个时钟。固定帧率时也检查画布回调，不随高刷屏超速。
-    request(canvas,token,owner){
+    scheduleFrame(canvas,token,owner){
         let handle,cancel
         const tick=()=>{
             if(token!==owner.generation||owner.cancelFrame!==cancel)return
             owner.cancelFrame=undefined
             if(this.due(Date.now()))owner.frame(token)
-            else this.request(canvas,token,owner)
+            else this.scheduleFrame(canvas,token,owner)
         }
         if(owner.nativeFrame){
             handle=canvas.requestAnimationFrame(tick)
@@ -128,7 +128,17 @@ export class FrameMeter {
         this.latest=undefined
         this.resetWindow()
     }
+    // 复用宿主采样窗口。只在诊断打开时读时钟，记录同一逻辑帧内各画布的合计。
+    intervals=[]
+    beginFrame(paint){
+        paint.meter=this.view?.visible===false?undefined:this
+        this.backend='2D'
+        this.scan=this.draw=this.changed=0
+    }
+    now(){return typeof performance!=='undefined'&&performance.now?performance.now():Date.now()}
     resetWindow(){
+        this.intervals.length=0
+        this.scanPeak=this.drawPeak=this.changedPeak=0
         this.sent=false
         this.since=this.last=undefined
         this.frames=this.updates=this.peak=0
@@ -137,7 +147,14 @@ export class FrameMeter {
         // 隐藏时跳过连续采样。保留最后的休眠快照，方便停帧后立即显示。
         if(this.view?.visible===false&&!sleeping){this.latest=undefined;return}
         if(this.since==null)this.since=now
-        if(this.last!=null)this.peak=Math.max(this.peak,now-this.last)
+        if(this.last!=null){
+            const dt=Math.max(0,now-this.last)
+            this.peak=Math.max(this.peak,dt)
+            this.intervals.push(dt)
+        }
+        this.scanPeak=Math.max(this.scanPeak||0,this.scan||0)
+        this.drawPeak=Math.max(this.drawPeak||0,this.draw||0)
+        this.changedPeak=Math.max(this.changedPeak||0,this.changed||0)
         this.last=now
         this.updates++
         if(painted)this.frames++
@@ -145,10 +162,16 @@ export class FrameMeter {
         if(!sleeping&&this.sent&&span<this.intervalMs)return
         this.sent=true
         const hz=count=>span>0?Math.round(count*1000/span):0
-        const row={phase,target,layered,session:this.session,mounts:this.mounts,
+        const times=this.intervals.sort((a,b)=>a-b)
+        const percentile=p=>times[Math.ceil(times.length*p)-1]??null
+        const row={phase,target,layered,backend:this.backend??'2D',session:this.session,mounts:this.mounts,
             rebuilds:Math.max(0,this.builds-1),wakes:this.wakes,reason:this.reason,
             fps:sleeping?0:span?hz(this.updates):null,drawFps:sleeping?0:span?hz(this.frames):null,
+            p95:percentile(.95),p99:percentile(.99),changedPeak:this.changedPeak,
+            scanPeak:Math.round(this.scanPeak*10)/10,drawPeak:Math.round(this.drawPeak*10)/10,
             peak:this.peak,sleeping}
+        times.length=0
+        this.scanPeak=this.drawPeak=this.changedPeak=0
         this.since=now
         this.frames=this.updates=this.peak=0
         this.latest=row

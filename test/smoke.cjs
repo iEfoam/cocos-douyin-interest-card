@@ -109,13 +109,18 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         fs.symlinkSync(this.root,this.app+'/src/cardgame','dir')
         assert.throws(()=>run('export'),/拒绝链接/)
         fs.unlinkSync(this.app+'/src/cardgame')
+        process.env.INTEREST_CARD_DIAGNOSTICS='0'
         assert.equal(run('export').version,'1.0.9')
+        assert.doesNotMatch(fs.readFileSync(this.app+'/opencard/src/pages/index/index.tsx','utf8'),/cardgame-meter|reportFPS/)
+        delete process.env.INTEREST_CARD_DIAGNOSTICS
         assert.equal(run('export').version,'1.0.10')
         for(const dir of ['src','opencard/src']){
             const name=dir+'/pages/index/index.tsx'
             const body=fs.readFileSync(path.join(this.app,name),'utf8')
             const card=dir==='opencard/src'
             assert.equal(body.includes('cardgame-meter'),card)
+            assert.match(body,/id="cardgameGL".*type="webgl"/)
+            assert.ok(fs.existsSync(path.join(this.app,dir,'cardgame/runtime/webgl.js')))
             const view=JSON.parse(fs.readFileSync(path.join(this.app,dir,'cardgame/host/policy.json'))).fpsDisplay
             assert.equal(view.visible,true)
             assert.equal(view.position,'bottom-right')
@@ -133,7 +138,7 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
     }
     async browser(){
         const {chromium}=require(process.env.PLAYWRIGHT_PATH)
-        const browser=await chromium.launch({channel:'chrome',headless:true})
+        const browser=await chromium.launch({channel:'chrome',headless:true,args:process.argv.includes('--metal')?['--enable-gpu','--use-angle=metal']:[]})
         try{
             const page=await browser.newPage()
             await page.route('**/*',route=>{
@@ -181,6 +186,39 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
             })
             assert.deepEqual(checks,[[255,'1',2],[255,'1',4]])
             console.log('PASS Chrome',checks)
+            if(process.argv.includes('--metal')){
+                const test=await page.evaluate(async()=>{
+                    const {SpriteLayer}=await import('/src/cardgame/runtime/webgl.js')
+                    const {CanvasRenderer,Sprite,SpriteFrame}=await import('/src/cardgame/runtime/display.js')
+                    const {Node,Label}=await import('/src/cardgame/runtime/nodes.js')
+                    const image=document.createElement('canvas')
+                    image.width=image.height=16
+                    image.getContext('2d').fillRect(0,0,16,16)
+                    const node=image.cloneNode(),surface=image.cloneNode().getContext('2d')
+                    const layer=new SpriteLayer(node,()=>{})
+                    const root=new Node('root'),paint=new CanvasRenderer(surface,()=>image)
+                    const first=new Node('first'),last=new Node('last')
+                    for(const child of [first,last]){
+                        child.parent=root
+                        const sp=child.addComponent(Sprite)
+                        sp.spriteFrame=new SpriteFrame({key:1,crop:[0,0,16,16],caps:[0,0,0,0]})
+                        child.box.setContentSize(8,8)
+                        sp.color.a=128
+                    }
+                    const draw=()=>layer.present(paint,root,[first],16,16,1,1,8,8,0,[first,last])
+                    if(!draw())throw Error('WebGL 未启用')
+                    const gl=layer.batch.gl,pixel=new Uint8Array(4)
+                    gl.readPixels(8,8,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+                    const alpha=pixel[3],calls=layer.batch.calls
+                    last.addComponent(Label).string='abc'
+                    const fallback=!draw()
+                    gl.readPixels(8,8,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+                    layer.destroy()
+                    return {alpha,calls,fallback,cleared:pixel[3]===0}
+                })
+                assert.deepEqual(test,{alpha:192,calls:1,fallback:true,cleared:true})
+                console.log('PASS WebGL',test)
+            }
         }finally{await browser.close()}
     }
 }

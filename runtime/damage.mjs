@@ -43,6 +43,9 @@ export class FrameDamage {
         this.metrics=metrics;this.revision=revision;this.layer=layer
         this.epoch++
         this.order=0
+        this.hasMask=false
+        this.lastOrder=-1
+        this.changes=0
         this.count=0
         this.left=width;this.top=height
         this.right=this.bottom=0
@@ -52,6 +55,11 @@ export class FrameDamage {
         if(row.unbounded){this.full=true;return}
         if(row.right<=0||row.bottom<=0||row.top>=this.height||row.left>=this.width)return
         if(this.full)return
+        // 高密度场景中，已完全覆盖的旧位置或子节点不再重复合并。
+        if(this.count===1){
+            const r=this.regions[0]
+            if(row.left>=r.left&&row.right<=r.right&&row.top>=r.top&&row.bottom<=r.bottom)return
+        }
         let left=Math.max(0,row.left),top=Math.max(0,row.top)
         let right=Math.min(this.width,row.right),bottom=Math.min(this.height,row.bottom)
         this.left=Math.min(this.left,left);this.top=Math.min(this.top,top)
@@ -81,15 +89,27 @@ export class FrameDamage {
         if(!row){row=new VisualState();this.rows.set(node,row)}
         row.changed=!row.epoch
         row.index=0
-        row.put(this.order++)
+        // 插入或移除不会改变幸存节点的相对顺序。逆序时重画跨越者的新旧范围，
+        // 交叠部分按本帧顺序回放；遮罩跨越时必须连同被裁子树一起重画。
+        if(row.epoch){
+            if(row.order<this.lastOrder){
+                row.changed=true
+                if(this.hasMask)this.full=true
+            }
+            this.lastOrder=Math.max(this.lastOrder,row.order)
+        }
+        row.order=this.order++
         return row
     }
     // 旧位置和新位置同时失效。旋转、负缩放及父级缩放均由完整仿射矩阵投影。
     commit(row,box,a,b,c,d,x,y,pad,unbounded){
+        if(unbounded)this.hasMask=true
         row.put(a);row.put(b);row.put(c);row.put(d);row.put(x);row.put(y)
         row.put(box.width);row.put(box.height);row.put(box.anchorX);row.put(box.anchorY)
         row.put(pad);row.put(unbounded)
-        if(row.changed||row.index!==row.values.length){
+        row.dirty=row.changed||row.index!==row.values.length
+        if(row.dirty){
+            this.changes++
             if(row.epoch)this.include(row)
             row.values.length=row.index
             const w=box.width,h=box.height,u=w*(.5-box.anchorX),v=h*(box.anchorY-.5)
@@ -107,6 +127,7 @@ export class FrameDamage {
     finish(){
         for(const [node,row] of this.rows){
             if(row.epoch===this.epoch)continue
+            this.changes++
             this.include(row)
             this.rows.delete(node)
         }
@@ -117,9 +138,10 @@ export class FrameDamage {
     }
     visible(node){
         const row=this.rows.get(node)
+        // 当前帧已提交新边界的节点无需再逐块测试。屏外节点仍须剔除。
         if(!row||row.unbounded||this.full)return true
         if(!row.intersects(this))return false
-        if(this.count===1)return true
+        if(row.dirty||this.count===1)return true
         for(let i=0;i<this.count;i++)if(row.intersects(this.regions[i]))return true
         return false
     }

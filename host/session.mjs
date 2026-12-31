@@ -1,6 +1,8 @@
 // React 生命周期与 Taro 画布之间的桥接。迟到的查询结果不能重启隐藏页面。
+import {SpriteLayer} from '../runtime/webgl.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {FrameClock,CardBinding,FrameMeter} from './clock.mjs'
+import {SafeViewport} from '../runtime/nodes.mjs'
 import {Player} from '../runtime/player.mjs'
 import {CardStorage,CardAtlas,CardEffects} from './resources.mjs'
 export class CardSession {
@@ -34,16 +36,38 @@ export class CardSession {
             const q=this.api.createSelectorQuery()
             q.select('#cardgame').fields({node:true,rect:true,size:true})
             if(this.face&&this.policy.cardBackground&&attempt===0)q.select('#cardbase').fields({node:true,size:true})
+            if(!attempt)q.select('#cardgameGL').fields({node:true,size:true})
             q.exec(rows=>{
                 const rect=rows?.[0]
                 if(token!==this.generation||this.playing||!rect?.node||!(rect.width>0&&rect.height>0))return
                 clearTimeout(this.timer)
                 this.playing=true
-                try{this.mount(rect,rows[1]);this.frame(token)}catch(error){this.fail(error)}
+                try{
+                    const hasBase=this.face&&this.policy.cardBackground
+                    this.mount(rect,hasBase?rows[1]:undefined)
+                    const host=this.player.host
+                    host.gpu=SpriteLayer.mount(host.gpu,rect,attempt?undefined:rows[hasBase?2:1],hasBase?rows[1]:undefined,host.wake)
+                    const names=hasBase?['#cardgame','#cardbase','#cardgameGL']:['#cardgame','#cardgameGL']
+                    this.unwatch=SpriteLayer.observe(this.api,this.policy,names,!host.gpu||hasBase&&!host.backdrop,latest=>{
+                        const [main]=latest,base=hasBase?latest[1]:undefined,gl=latest[hasBase?2:1]
+                        if(token!==this.generation||!this.playing||main.node!==this.canvas)return false
+                        if(main.width!==this.rect.width||main.height!==this.rect.height||hasBase&&!host.backdrop&&base?.node&&base.width===main.width&&base.height===main.height){
+                            this.cancel()
+                            this.mount(main,base,true)
+                            this.wake()
+                        }
+                        if(!gl?.node||gl.width!==main.width||gl.height!==main.height)return false
+                        const old=host.gpu
+                        host.gpu=SpriteLayer.mount(old,main,gl,base,host.wake)
+                        if(old!==host.gpu)this.wake()
+                        return !!host.gpu&&(!hasBase||!!host.backdrop)
+                    })
+                    this.frame(token)
+                }catch(error){this.fail(error)}
             })
         }catch(error){this.fail(error)}
     }
-    mount(rect,base){
+    mount(rect,base,remeasure=false){
         this.rect=rect
         this.nativeFrame=!!(rect.node.requestAnimationFrame&&rect.node.cancelAnimationFrame)
         this.globalFrame=typeof requestAnimationFrame==='function'&&typeof cancelAnimationFrame==='function'
@@ -54,7 +78,8 @@ export class CardSession {
             policy.pixelRatioLimit,policy.canvasEdge/Math.max(width,height),Math.sqrt(policy.canvasPixels/(width*height)))
         node.width=Math.round(width*pixelRatio)
         node.height=Math.round(height*pixelRatio)
-        const size={width,height,pixelRatio,ctx:node.getContext('2d')}
+        const insets=this.face?{}:SafeViewport.measure(rect,info).insets
+        const size={width,height,pixelRatio,insets,ctx:node.getContext('2d')}
         size.background=this.face&&policy.cardBackground
         size.backdrop=size.background?FrameDamage.pair(rect,base,node.width,node.height,size.ctx):undefined
         this.meter?.mount(!this.player||this.canvas!==node)
@@ -71,6 +96,7 @@ export class CardSession {
             this.player=new Player({...size,atlas:this.atlas,wake:()=>this.wake(),storage,audio:this.audio,font:policy.font,
                 image:key=>this.atlas.lookup(key)},this.data,this.scripts)
         }
+        if(remeasure)return
         this.audio.visible(true)
         this.player.events.emit('show')
     }
@@ -81,7 +107,7 @@ export class CardSession {
         clearTimeout(this.timer)
         this.meter?.wake(reason)
         this.clock.reset(Date.now())
-        this.clock.request(this.canvas,this.generation,this)
+        this.clock.scheduleFrame(this.canvas,this.generation,this)
     }
     frame(token){
         if(token!==this.generation)return
@@ -92,6 +118,7 @@ export class CardSession {
             this.atlas.begin()
             const elapsed=Math.max(0,now-(this.last??now))/1000
             this.player.host.now=now
+            this.meter?.beginFrame(this.player.paint)
             const passes=this.player.paint.passes
             this.player.frame(Math.min(this.policy.maxDelta,elapsed),this.sleeping?elapsed:Math.min(this.policy.maxDelta,elapsed))
             this.last=now
@@ -104,7 +131,7 @@ export class CardSession {
                 this.sleeping,!!this.player.bottom)
             if(!this.sleeping){
                 this.clock.advance(now)
-                this.clock.request(this.canvas,token,this)
+                this.clock.scheduleFrame(this.canvas,token,this)
             }else if(Number.isFinite(wait)){
                 this.timer=setTimeout(()=>{if(token===this.generation)this.wake('定时')},wait*1000)
             }
@@ -140,6 +167,8 @@ export class CardSession {
         if(p)this.player.touch('cancel',p.x,p.y,p.id)
     }
     pause(){
+        this.unwatch?.()
+        this.unwatch=undefined
         this.generation++
         clearTimeout(this.timer)
         this.cancelFrame?.()
@@ -166,6 +195,7 @@ export class CardSession {
         this.start()
     }
     release(){
+        this.player?.host.gpu?.destroy()
         this.player?.destroy()
         this.audio?.destroy()
         this.atlas?.destroy()

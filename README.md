@@ -1,8 +1,14 @@
 # Cocos Creator 3.8 · 抖音兴趣卡导出插件
 
-把一个以 Canvas 为入口的 2D 游戏场景导出到抖音工坊的**信息流小卡**和**完整落地页**。适合主要靠点击操作的游戏。插件读取已保存的场景、Prefab 和脚本，在目标模板中生成 Canvas 2D 运行代码，仅覆盖部分 Creator 功能。建议先用代表性关卡检查兼容性。
+把一个以 Canvas 为入口的 2D 游戏场景导出到抖音工坊的**信息流小卡**和**完整落地页**。适合主要靠点击操作的游戏。插件读取已保存的场景、Prefab 和脚本，在目标模板中生成 Canvas 2D 运行代码，在支持 WebGL 的宿主上自动尝试精灵批绘，仅覆盖部分 Creator 功能。建议先用代表性关卡检查兼容性。
 
-**[下载 v0.5.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.5.0/douyin-interest-card-v0.5.0.zip)** · [发行说明与校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.5.0) · [首次接入](#第一次接入) · [注意事项](#安装和导出前请看) · [常见问题](#常见问题)
+**[下载 v0.6.0 安装包](https://github.com/iEfoam/cocos-douyin-interest-card/releases/download/v0.6.0/douyin-interest-card-v0.6.0.zip)** · [发行说明与校验文件](https://github.com/iEfoam/cocos-douyin-interest-card/releases/tag/v0.6.0) · [首次接入](#第一次接入) · [注意事项](#安装和导出前请看) · [常见问题](#常见问题)
+
+## 从 0.5.x 升级
+
+- 更新整个插件目录并重启 Creator。保留原工程配置，重新检查兼容性并导出。自定义模板需同步小卡和落地页的画布、会话及运行时代码，单独更新脚本无法启用新图层。
+- 导出时移除 FPS 浮层的环境变量已更名为 `INTEREST_CARD_DIAGNOSTICS=0`。请更新原有构建脚本，旧变量不再生效。未设置时小卡默认显示读数。
+- 在小卡进入落地页、窗口变化和返回前台后检查画布尺寸及触点。画布尚未就绪时按 `host/policy.json` 的 `queryDelay`（默认 250 毫秒）和 `queryTries`（默认 12）有限重试。请分别测试 WebGL 可用和不可用的设备。
 
 ## 安装和导出前请看
 
@@ -17,7 +23,7 @@
 
 选一种方式即可。公开仓库无需 GitHub 登录。安装前核对下载来源，Release 附件提供 SHA-256 校验值。
 
-下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.5.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.5.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.5.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
+下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.6.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.6.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.6.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
 
 ### 方法一 · 解压安装
 
@@ -60,7 +66,7 @@ node .\install.cjs "D:\Games\MyGame"
 适合需要持续同步的团队。要求本机有 Git Subtree，游戏在 Git 仓库中，工作区干净，目标目录不存在。在**游戏仓库根目录**执行，命令会在当前分支创建本地提交。团队成员拉取游戏后即可使用插件。
 
 ```sh
-git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.5.0 --squash
+git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.6.0 --squash
 ```
 
 ### 升级与回退
@@ -70,7 +76,7 @@ git subtree add --prefix=extensions/douyin-interest-card https://github.com/iEfo
 - 重新加载扩展并复测两个入口。切换插件不会恢复已写入的模板，不会重置构建号。工坊模板应单独做版本管理。
 
 ```sh
-git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.5.0 --squash
+git subtree pull --prefix=extensions/douyin-interest-card https://github.com/iEfoam/cocos-douyin-interest-card.git v0.6.0 --squash
 node -p "require('./extensions/douyin-interest-card/package.json').version"
 ```
 
@@ -125,7 +131,20 @@ transfer 后面的参数是 Node 加载官方 CLI 所需的参数，入口脚本
 
 ## FPS 显示
 
-v0.5.0 默认在小卡右下角常驻一行浅色读数。点一下展开诊断，再点一次收起。静态场景休眠时的 **0 FPS 表示游戏已经停止请求帧**。持续运行的 update、动画或定时任务仍可能产生帧。读数反映游戏回调频率，无法直接判断屏幕实际呈现、温度或电量。
+### WebGL 精灵批绘
+
+小卡和落地页首帧挂载透明 WebGL 画布。宿主提供同尺寸独立节点时，对前景最下方连续的精灵优先尝试 WebGL 1。背景和文字、界面、事件仍沿用 Canvas 2D。展开小卡 FPS 查看当前帧的 `WebGL` 或 `2D`。已安装的旧包需重新导出模板后才有新后端。
+
+- `runtime/webgl.mjs` 使用 RGBA / RGBA / UNSIGNED_BYTE、预乘透明度、线性过滤和原分辨率。只合并相邻同纹理精灵，不重新排序。无变化时保留上一帧，退出对应分层时清空，释放不再使用的纹理。
+- 需要透明、抗锯齿、高精度片元着色和保留绘图缓冲。设备无法提供或编译、上传失败时回到 2D。文字、矢量、复杂裁剪等不兼容内容整段交还原画布。收到上下文恢复事件时重建批绘资源。
+- 自定义宿主要确保所选路径之前的内容已经绘制在下层，所有输入仍交给顶部 2D 画布。缺少 WebGL 节点时保持原画布路径。增加的同尺寸缓冲和图集会占用显存，真机要复核叠放、首屏、丢失恢复、温升与内存。
+- `test/smoke.cjs --metal` 在支持 Apple Metal 的 Chrome 中验证 WebGL 批绘、半透明叠放和回退清屏。常规测试仍支持无 GPU 环境。
+
+展开面板按采样窗口显示回调间隔 P95、P99，首次采样没有间隔时显示短横线。扫描峰值包含状态比较和区域合并，绘制峰值包含画布命令提交，单位为毫秒。两项峰值可能来自不同帧。变化节点数包括出现、消失、越过其他节点和视觉参数改变的节点，多画布按提交累加。隐藏诊断后不再逐帧计时。
+
+动态场景复用本次扫描的纹理查询结果。插入、删除时保留其余节点的相对顺序，换序时按旧位置和新位置重画交叠内容。自定义渲染器的 `keep(sp,frame,row)` 可以返回本帧纹理，`sprite(sp,x,y,w,h,row)` 通过 `row?.source` 获取。无扫描的离屏绘制仍需自行查图。
+
+v0.6.0 默认在小卡右下角常驻一行浅色读数。点一下展开诊断，再点一次收起。静态场景休眠时的 **0 FPS 表示游戏已经停止请求帧**。持续运行的 update、动画或定时任务仍可能产生帧。读数反映游戏回调频率，无法直接判断屏幕实际呈现、温度或电量。
 
 在游戏根目录的 `card-export.json` 里合并下面的 `policy`，已有设置请保留。只需填写要覆盖的字段。
 
@@ -156,7 +175,7 @@ session.setFPS(true)
 session.setFPS(true, { position: 'top-left', opacity: 0.5 })
 ```
 
-只需默认隐藏时用 `visible: false`。需要在导出物中移除整块浮层、样式和回调时，在启动导出命令前设置环境变量 `GARDEN_DIAGNOSTICS=0`。该构建不能再通过方法打开浮层。取消变量后重新导出即可恢复。
+只需默认隐藏时用 `visible: false`。需要在导出物中移除整块浮层、样式和回调时，在启动导出命令前设置环境变量 `INTEREST_CARD_DIAGNOSTICS=0`。该构建不能再通过方法打开浮层。取消变量后重新导出即可恢复。
 
 ## 常见问题
 

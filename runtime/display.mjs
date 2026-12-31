@@ -89,6 +89,7 @@ export class CanvasRenderer {
             const label=l?.enabled&&l.string,layer=this.layer?.node===n
             if(f||label||mask||g?.enabled&&g.ops.length||layer){
                 const row=damage.state(n)
+                row.source=undefined
                 row.put(alpha);row.put(mask);row.put(layer);row.put(f)
                 let pad=0,unbounded=!!mask
                 if(f){
@@ -96,7 +97,7 @@ export class CanvasRenderer {
                     row.put(f.texture?.key);row.put(r?.x);row.put(r?.y);row.put(r?.width);row.put(r?.height)
                     row.put(f.insetLeft);row.put(f.insetRight);row.put(f.insetTop);row.put(f.insetBottom)
                     row.color(sp.color);row.put(sp.type)
-                    if(!f.panel)this.keep(sp,f)
+                    if(!f.panel)row.source=this.keep(sp,f,row)
                     pad=this.materialState(row,sp)||0
                 }
                 row.put(label)
@@ -116,14 +117,20 @@ export class CanvasRenderer {
         }
         for(const child of this.branches?.get(n)??n.children)this.scan(damage,child,a,b,c,d,x,y,alpha)
     }
-    keep(sp,frame){this.images(frame.texture.key)}
+    keep(sp,frame){return this.images(frame.texture.key)}
     materialState(){return false}
     // 首次、尺寸或字体变化强制全画。局部重绘仍按原层级回放所有相交节点，保留透明叠加。
     present(damage,root,width,height,sx,sy,x,y,revision){
         const ctx=this.ctx
+        const meter=this.meter,start=meter?.now()
         damage.begin(width,height,revision,this.metrics,this.layer)
         this.scan(damage,root,sx,0,0,sy,x,y)
-        if(!damage.finish())return false
+        const repaint=damage.finish(),scanned=meter?.now()
+        if(meter){
+            meter.scan+=scanned-start
+            meter.changed+=damage.changes
+        }
+        if(!repaint)return false
         this.passes++
         this.damage=damage
         ctx.save()
@@ -135,7 +142,11 @@ export class CanvasRenderer {
         }catch(error){
             damage.reset()
             throw error
-        }finally{ctx.restore();this.damage=undefined}
+        }finally{
+            ctx.restore()
+            this.damage=undefined
+            if(meter)meter.draw+=meter.now()-scanned
+        }
         return true
     }
     // 普通容器只累加平移和缩放。遇到旋转、裁切、翻面等局部坐标操作才压画布栈。
@@ -150,6 +161,8 @@ export class CanvasRenderer {
         const sp=n.getComponent(Sprite),label=n.getComponent(Label)
         const mask=n.getComponent(Mask),g=n.getComponent(Graphics)
         const frame=this.skipSprite!==n&&sp?.enabled&&sp.spriteFrame,material=sp?.customMaterial
+        if(c.unsupported&&(mask?.enabled||g?.enabled&&g.ops.length||label?.enabled&&label.string||frame?.panel||this.layer?.node===n))
+            throw c.unsupported
         const local=n.angle||n.scale.x<0||n.scale.y<0||opacity!==255||mask?.enabled||g?.enabled||
             (label?.enabled&&label.string)||(frame&&(frame.panel||sp.type===Sprite.Type.SLICED||
             this.localSprite(sp,material)))
@@ -179,7 +192,7 @@ export class CanvasRenderer {
                 g.trace(c);c.strokeStyle=g.strokeColor.css;c.lineWidth=g.lineWidth;c.stroke()
             }
             if((frame||label)&&(leaf||!this.damage||this.damage.visible(n))){
-                if(frame&&w>0&&h>0)this.sprite(sp,x,y,w,h)
+                if(frame&&w>0&&h>0)this.sprite(sp,x,y,w,h,this.damage?.rows.get(n))
                 if(label?.enabled&&label.string)this.label(label,x,y,w,h)
             }
             if(this.layer?.node===n){
@@ -194,10 +207,10 @@ export class CanvasRenderer {
         if(local)c.restore()
     }
     localSprite(){return false}
-    sprite(sp,x,y,w,h){
+    sprite(sp,x,y,w,h,row){
         const c=this.ctx,f=sp.spriteFrame
         if(f.panel){c.fillStyle=sp.color.css;c.fillRect(x,y,w,h);return}
-        const source=this.images(f.texture.key)
+        const source=row?.source??this.images(f.texture.key)
         if(!source||!sp.color.a)return
         const r=f.rect,alpha=c.globalAlpha
         c.globalAlpha*=sp.color.a/255
