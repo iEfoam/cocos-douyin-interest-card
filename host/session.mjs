@@ -2,7 +2,6 @@
 import {SpriteLayer} from '../runtime/webgl.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {FrameClock,CardBinding,FrameMeter} from './clock.mjs'
-import {SafeViewport} from '../runtime/nodes.mjs'
 import {CardViewport} from './viewport.mjs'
 import {CardSDK} from './sdk.mjs'
 import {CardCloud} from './cloud.mjs'
@@ -24,13 +23,6 @@ export class CardSession {
         const old=this.region
         if(old&&Object.keys(next.button).every(key=>next.button[key]===old.button[key]))next.button=old.button
         this.region=next
-        if(this.player&&(!old||old.side!==next.side||old.top!==next.top||old.bottom!==next.bottom)){
-            const {host}=this.player
-            this.cancel()
-            host.insets=CardViewport.insets(next,host.width,host.height)
-            this.player.resize(host.width,host.height)
-            this.wake('安全区')
-        }
         return next.button
     }
     // 只改变读数，不唤醒画布。
@@ -59,8 +51,6 @@ export class CardSession {
             q.select('#cardgame').fields({node:true,rect:true,size:true})
             if(this.face&&this.policy.cardBackground&&attempt===0)q.select('#cardbase').fields({node:true,size:true})
             if(!attempt)q.select('#cardgameGL').fields({node:true,size:true})
-            // 测量模板实际占位，兼容不同版本的自定义导航。画布本身始终铺满视口。
-            if(!this.face)q.select('#cardnav').fields({rect:true,size:true})
             q.exec(rows=>{
                 const rect=rows?.[0]
                 if(token!==this.generation||this.playing||!rect?.node||!(rect.width>0&&rect.height>0))return
@@ -68,17 +58,14 @@ export class CardSession {
                 this.playing=true
                 try{
                     const hasBase=this.face&&this.policy.cardBackground
-                    if(!this.face)this.measureNav(rect,rows[attempt?1:2])
                     this.mount(rect,hasBase?rows[1]:undefined)
                     const host=this.player.host
                     host.gpu=SpriteLayer.mount(host.gpu,rect,attempt?undefined:rows[hasBase?2:1],hasBase?rows[1]:undefined,host.wake)
                     const names=hasBase?['#cardgame','#cardbase','#cardgameGL']:['#cardgame','#cardgameGL']
-                    if(!this.face)names.push('#cardnav')
-                    this.unwatch=SpriteLayer.observe(this.api,this.policy,names,!host.gpu||hasBase&&!host.backdrop||!this.face&&!this.navHeight,latest=>{
+                    this.unwatch=SpriteLayer.observe(this.api,this.policy,names,!host.gpu||hasBase&&!host.backdrop,latest=>{
                         const [main]=latest,base=hasBase?latest[1]:undefined,gl=latest[hasBase?2:1]
                         if(token!==this.generation||!this.playing||main.node!==this.canvas)return false
-                        const navChanged=!this.face&&this.measureNav(main,latest[2])
-                        if(navChanged||main.width!==this.rect.width||main.height!==this.rect.height||hasBase&&!host.backdrop&&base?.node&&base.width===main.width&&base.height===main.height){
+                        if(main.width!==this.rect.width||main.height!==this.rect.height||hasBase&&!host.backdrop&&base?.node&&base.width===main.width&&base.height===main.height){
                             this.cancel()
                             this.mount(main,base,true)
                             this.wake()
@@ -87,19 +74,12 @@ export class CardSession {
                         const old=host.gpu
                         host.gpu=SpriteLayer.mount(old,main,gl,base,host.wake)
                         if(old!==host.gpu)this.wake()
-                        return !!host.gpu&&(!hasBase||!!host.backdrop)&&(this.face||this.navHeight>0)
+                        return !!host.gpu&&(!hasBase||!!host.backdrop)
                     })
                     this.frame(token)
                 }catch(error){this.fail(error)}
             })
         }catch(error){this.fail(error)}
-    }
-    measureNav(rect,nav){
-        if(!nav||!Number.isFinite(nav.height)||nav.height<0)return false
-        const height=Math.max(0,(nav.top??0)+nav.height-(rect.top??0))
-        if(height>=rect.height||height===this.navHeight)return false
-        this.navHeight=height
-        return true
     }
     mount(rect,base,remeasure=false){
         this.rect=rect
@@ -115,8 +95,7 @@ export class CardSession {
             policy.pixelRatioLimit,policy.canvasEdge/Math.max(width,height),Math.sqrt(policy.canvasPixels/(width*height)))
         node.width=Math.round(width*pixelRatio)
         node.height=Math.round(height*pixelRatio)
-        const insets=this.face?CardViewport.insets(this.region,width,height):SafeViewport.measure(rect,info,this.navHeight).insets
-        const size={width,height,pixelRatio,insets,ctx:node.getContext('2d')}
+        const size={width,height,pixelRatio,ctx:node.getContext('2d')}
         size.cover=policy.immersive?.cover
         size.background=this.face&&policy.cardBackground
         size.backdrop=size.background?FrameDamage.pair(rect,base,node.width,node.height,size.ctx):undefined

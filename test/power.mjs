@@ -5,7 +5,7 @@ import {FrameClock,FrameMeter,CardBinding} from '../host/clock.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {CardSession} from '../host/session.mjs'
 import {CardAtlas,CardEffects} from '../host/resources.mjs'
-import {SafeViewport,Node,UITransform,Label} from '../runtime/nodes.mjs'
+import {Events,SafeViewport,Node,UITransform,Label} from '../runtime/nodes.mjs'
 const policy=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
 const {CardViewport}=await import('../host/viewport.mjs')
 const {default:Immersive}=await import('../lib/immersive.cjs')
@@ -19,15 +19,16 @@ first.components.Button={}
 assert.equal(Immersive.background(scene),null)
 const bg=new Node('sky'),root=new Node('stage')
 bg.parent=root
-const layout={design:box,root,backgroundSprite:bg,damage:{reset(){}},host:{cover}}
+const layout={viewport:new Events(),design:box,root,backgroundSprite:bg,damage:{reset(){}},host:{cover}}
 for(const [w,h] of [[375,732],[320,568],[430,932],[375,732]]){
     const region=CardViewport.measure({width:w,height:h,safeArea:{left:0,right:w,top:80,bottom:h-70},
         avoidAreas:[{type:'actionBar',left:w-48,right:w,top:200,bottom:h-72}]},policy.immersive)
-    layout.host.insets=CardViewport.insets(region,w,h)
+    assert.equal(region.button.bottom,"78px")
     Player.prototype.resize.call(layout,w,h)
     const {x,y,scale}=layout
     assert.ok(Math.abs(x+180*scale-w/2)<.001)
-    assert.ok(y<parseFloat(region.button.top)*h/100&&y-640*scale>=85.99)
+    assert.equal(scale,Math.min(w/360,h/640))
+    assert.ok(Math.abs(y-320*scale-h/2)<.001)
     assert.ok(Math.abs(y-(320+bg.position.y)*scale-h/2)<.001)
     assert.ok(bg.scale.x===bg.scale.y&&360*bg.scale.x*scale>=w-.001&&640*bg.scale.y*scale>=h-.001)
 }
@@ -39,20 +40,38 @@ assert.deepEqual(full.insets,{left:0,right:0,top:89,bottom:34})
 assert.deepEqual(below.insets,{left:0,right:0,top:0,bottom:34})
 assert.deepEqual(SafeViewport.vertical(755,.5,below.insets,10),{top:735,center:34,half:701})
 assert.equal(SafeViewport.measure({width:390,height:844},screen,89).navHeight,89)
-// 复用完整页旧内容矩形，只扩展背景。安全区和导航重叠不能重复扣除。
-for(const [width,height,nav,bottom] of [[393,852,101,34],[320,568,44,0],[390,844,89,34]]){
-    const info={safeArea:{top:nav/2,bottom:height-bottom}}
-    const session=new CardSession(false,{}, {},policy,()=>{})
-    session.measureNav({height},{height:nav})
-    layout.host.insets=SafeViewport.measure({width,height:height-nav,top:nav},info).insets
-    Player.prototype.resize.call(layout,width,height-nav)
-    const old=[layout.x,layout.y+nav,layout.scale]
-    layout.host.insets=SafeViewport.measure({width,height},info,session.navHeight).insets
-    Player.prototype.resize.call(layout,width,height)
-    assert.deepEqual([layout.x,layout.y,layout.scale],old)
-    assert.ok(640*bg.scale.y*layout.scale>=height-.001)
-    assert.ok(Math.abs(layout.y-(320+bg.position.y)*layout.scale-height/2)<.001)
+// 改变宿主遮挡或入口高度，只更新原生按钮，不能取消正在进行的游戏触摸。
+const area={width:393,height:854,safeArea:{top:100,left:0,right:393,bottom:680}}
+const caption={left:8,right:320,top:700,bottom:810}
+const side={type:'actionBar',left:325,right:393,top:250,bottom:810}
+const entry=Object.assign(Object.create(CardSession.prototype),{face:true,policy,player:layout,
+    cancel(){assert.fail('入口更新中断游戏触摸')}})
+const anchor=entry.safeArea({...area,avoidAreas:[caption,side]})
+assert.equal(anchor.bottom,'134px')
+assert.equal(parseFloat(anchor.left)*2+parseFloat(anchor.width),100)
+assert.equal(entry.safeArea({...area,avoidAreas:[side,caption]}),anchor)
+assert.equal(entry.safeArea({...area,avoidAreas:[{...caption,top:650}]}).bottom,'184px')
+assert.equal(CardViewport.measure({...area,avoidAreas:[caption]},
+    {...policy.immersive,captionTextInset:0,buttonHeight:60}).button.bottom,'162px')
+for(const key of ['captionTextInset','buttonBottomGap'])
+    assert.throws(()=>Immersive.settings({policy:{immersive:{[key]:-1}}}))
+const sizes=[]
+layout.viewport.on('canvas-resize',()=>sizes.push(layout.visibleSize.height))
+for(const [w,h] of [[393,854],[320,568],[393,854]]){
+    Player.prototype.resize.call(layout,w,h)
+    assert.equal(layout.visibleSize.height,h/layout.scale)
+    assert.equal(layout.visibleSize.width,w/layout.scale)
 }
+assert.equal(sizes.length,3)
+assert.ok(sizes[0]>640&&sizes[0]===sizes[2])
+const local=new UITransform()
+Object.assign(local,{node:bg,width:40,height:20,anchorX:0,anchorY:0})
+bg.setScale(-2,1,1)
+bg.setPosition(15,30,0)
+bg.angle=90
+const bounds=local.getBoundingBox()
+assert.ok(Math.abs(bounds.xMin+5)<.001&&Math.abs(bounds.yMin+50)<.001)
+assert.ok(Math.abs(bounds.yMax-30)<.001)
 for(const bad of [null,[],{auto_play:0},{landing_behavior:'loop'},{bgm_ducking_volume:1.1},{unknown:true}])
     assert.throws(()=>Immersive.music({},bad),/BgmConfig/)
 for(const face of [true,false]){
@@ -60,7 +79,7 @@ for(const face of [true,false]){
     const audio=new CardEffects({createInnerAudioContext:()=>({play(){played.push(this.src)},stop(){},destroy(){}})},
         [{url:'theme'},{url:'other'},{url:'tap'}],{...policy,hostMusicUrl:'theme'})
     audio.unlocked=true
-    const {AudioSource}=Player.prototype.api.call({host:{audio,sdk:{face}}})
+    const {AudioSource}=Player.prototype.api.call({viewport:new Events(),host:{audio,sdk:{face}}})
     const source=new AudioSource()
     source.loop=true
     source.clip={key:1}

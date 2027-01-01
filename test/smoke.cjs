@@ -149,7 +149,9 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         assert.doesNotMatch(fs.readFileSync(this.app+'/opencard/src/pages/index/index.tsx','utf8'),/cardgame-meter|reportFPS/)
         const feed=JSON.parse(fs.readFileSync(this.app+'/feed/feed-card.json'))
         const landingPage=fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8')
-        assert.match(landingPage,/id="cardnav".*<CustomNavSpace/)
+        assert.match(landingPage,/<CustomNavSpace \/>\s*<View catchMove/)
+        assert.doesNotMatch(landingPage,/cardnav|safe-area-inset/)
+        assert.doesNotMatch(fs.readFileSync(this.app+'/src/cardgame/host/session.js','utf8'),/cardnav|measureNav|SafeViewport/)
         assert.match(landingPage,/catchMove className="absolute inset-0 h-full w-full overflow-hidden"/)
         const expected={...this.feed,BgmConfig:{landing_behavior:'continue'},PrimaryColor:'#FFFFFF',CardRenderMode:1,Button:'进入完整游戏'}
         delete expected.CustomDetailEntryButton
@@ -253,7 +255,7 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
             return buttons
         }
         assert.equal(render().length,0)
-        events.area({top:'70%'})
+        events.area({bottom:'68px'})
         events.notify('')
         assert.equal(render()[0].props.disabled,true)
         events.attach({channel:'develop'})
@@ -264,6 +266,7 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         assert.equal(props['data-path'],'pages/index/index?entry=card')
         assert.equal(props['data-env-version'],'develop')
         assert.equal(props.disabled,false)
+        assert.equal(props.style.bottom,'68px')
         assert.equal(children[0].children[1].children[0],'进入完整游戏')
         assert.match(children[0].props.className,/cardgame-full-live/)
         events.notify('error')
@@ -296,20 +299,29 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                     pixel.width=pixel.height=1
                     pixel.getContext('2d').fillRect(0,0,1,1)
                     data.media[0].url=pixel.toDataURL()
-                    const api={getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),
-                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height:640,left:12,top:20},{node:back,width:360,height:640},...(face?[]:[{top:20,height:64}])])}})}
+                    const height=mode==='sky'?800:640
+                    const api={getSystemInfoSync:()=>({safeArea:{left:0,top:64,right:360,bottom:610}}),getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),
+                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height,left:12,top:20},{node:back,width:360,height}])}})}
                     let ready
                     const wait=new Promise(resolve=>ready=resolve)
                     const s=new CardSession(face,data,scripts,policy,msg=>ready(msg))
                     s.attach(api);s.ready();s.show()
                     if(await Promise.race([wait,new Promise(resolve=>setTimeout(()=>resolve('timeout'),2500))]))throw Error('首帧失败')
                     if(s.player.modules.get('cc').sys.interestCard!==s.sdk||!s.sdk.cloud)throw Error('SDK 未传给游戏')
-                    // 落地页 64px 导航下的可用高度为 576，图标中心在 (126,244)。
+                    // 同一设计视口下，卡面和完整页图标中心必须一致。
                     const ctx=node.getContext('2d')
-                    const alpha=ctx.getImageData(face?120:126,face?200:244,1,1).data[3]
+                    const alpha=ctx.getImageData(120,200,1,1).data[3]
                     if(mode==='sky'){
-                        for(const x of [0,359])for(const y of [0,639])
+                        const view=s.player.modules.get('cc').view
+                        if(view.getVisibleSize().height!==height||view.getDesignResolutionSize().height!==640)
+                            throw Error('长屏可见尺寸错误')
+                        for(const x of [0,359])for(const y of [0,height-1])
                             if(!ctx.getImageData(x,y,1,1).data[3])throw Error('背景未覆盖 '+x+','+y)
+                        const heights=[]
+                        view.on('canvas-resize',()=>heights.push(view.getVisibleSize().height))
+                        s.player.resize(360,640)
+                        s.player.resize(360,height)
+                        if(heights.join(',')!=='640,800')throw Error('窗口尺寸变化未同步到原游戏')
                         s.destroy()
                         continue
                     }
@@ -322,13 +334,13 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                         const button=s.safeArea({width:360,height:640,safeArea:{left:0,right:360,top:50,bottom:580},
                             avoidAreas:[{type:'actionBar',left:318,right:360,top:200,bottom:560}]})
                         if(!button||player!==s.player||Math.abs(player.x+180*player.scale-180)>.001||
-                            player.y>=parseFloat(button.top)*6.4)throw Error('安全区布局错误')
+                            player.y!==640||player.scale!==1||button.bottom!=='68px')throw Error('入口改变布局')
                         if(node.getContext('2d').imageSmoothingQuality!=='high')throw Error('2D 平滑未恢复')
                         s.click({detail:{x:192,y:20+player.y-320*player.scale}})
                     }
                     else {
-                        if(s.player.host.insets.top!==64)throw Error('导航区未避让')
-                        for(const type of ['start','end'])s.touch(type,{changedTouches:[{x:180,y:352}]})
+                        if(s.player.y!==640||s.player.scale!==1)throw Error('导航挤压完整页')
+                        for(const type of ['start','end'])s.touch(type,{changedTouches:[{x:180,y:320}]})
                     }
                     s.hide();s.show()
                     if(store.get((face?policy.cardNamespace:policy.namespace)+'button')!=='ok')throw Error('编辑器事件未触发')

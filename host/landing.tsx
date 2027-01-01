@@ -41,7 +41,8 @@ export default function IndexPage() {
     return (
         <View className="relative flex h-screen w-full flex-col overflow-hidden"
             style={{backgroundColor:policy.landingColor}}>
-            <View id="cardnav" className="w-full shrink-0"><CustomNavSpace /></View>
+            {/* 导航仅占用普通流。游戏和触控独立铺满整屏。 */}
+            <CustomNavSpace />
             <View catchMove className="absolute inset-0 h-full w-full overflow-hidden"
                 style={{touchAction: 'none', overscrollBehavior: 'none'}}>
             <Canvas id="cardgameGL" canvasId="cardgameGL" type="webgl" className="absolute inset-0 h-full w-full"
@@ -52,9 +53,9 @@ export default function IndexPage() {
                 onTouchMove={event => session.touch('move', event)}
                 onTouchEnd={event => session.touch('end', event)}
                 onTouchCancel={event => session.touch('cancel', event)} />
-            {!!message && <View className="absolute inset-0 flex items-center justify-center bg-amber-50 font-bold text-amber-950"
-                onClick={() => session.retry()}><Text>{message}</Text></View>}
             </View>
+            {!!message && <View className="relative flex flex-1 items-center justify-center bg-amber-50 font-bold text-amber-950"
+                onClick={() => session.retry()}><Text>{message}</Text></View>}
             {/* BUTTON_BEGIN */}
             {!message && <View className="relative"><Button openType="share">{policy.sdk.shareLabel}</Button></View>}
             {/* BUTTON_END */}

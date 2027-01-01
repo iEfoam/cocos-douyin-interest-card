@@ -4,11 +4,13 @@
 
 [安装方法](#安装) · [公开发行版本](https://github.com/iEfoam/cocos-douyin-interest-card/releases) · [首次接入](#第一次接入)
 
-## 0.8.1 完整页与宿主配乐
+## 0.8.2 全屏布局与宿主配乐
 
 使用本版安装包或源码安装后重新导出。已安装的项目不会自动更新。保留项目专用的适配器和配置，先检查本地差异。
 
-- 完整页的两层画布覆盖整个视口。模板导航占位和系统安全区取重叠后的实际边界，游戏控件沿用原尺寸与触控坐标。检查结果中 `landingBackground: cover` 表示识别到可裁切的静态背景。返回 `color` 时以主题色铺底，请检查首个节点的条件，复杂背景需项目适配。导航文字依主题色估算，图片顶部明暗不同时在配置顶层设置 `navigationBarTextStyle` 为 `white` 或 `black`。
+- 保留原游戏布局和字号，禁止为宿主导航、手势区、互动栏和入口额外缩放或移动控件。更新插件时检查游戏自定义适配中是否还有重复扣减。原版布局可通过 view.getVisibleSize() 读取按设计单位换算的可见尺寸，通过 canvas-resize 事件重排，并用 UITransform.getBoundingBox() 读取父节点局部边界。固定坐标的场景不会自动重新分配长屏留白。
+- 以用户确认的原版同尺寸截图为准，在长短屏逐项核对标题、目标、棋盘、提示、操作栏和热区。保留原有分组、视觉偏移、提示分行和计数格式。只改变宿主遮挡时，这些坐标应保持不变。首页、关卡、弹窗的入口与热区共用同一屏幕锚点。若遮挡导致无法操作，记录冲突，避免擅自改动游戏布局。
+- 完整页的两层画布覆盖整个视口。根容器常驻 CustomNavSpace，仅加载和重试提示参与导航避让。游戏画布独立铺满，顶部和底部均不增加内距。检查结果中 `landingBackground: cover` 表示识别到可裁切的静态背景。返回 `color` 时以主题色铺底，请检查首个节点的条件，复杂背景需项目适配。导航文字依主题色估算，图片顶部明暗不同时在配置顶层设置 `navigationBarTextStyle` 为 `white` 或 `black`。
 - 沉浸式导出保留 Feed 现有策略，未设置切页行为时默认 `continue`，只续播宿主正在播放的配乐。需要暂停时设置顶层 `bgmConfig.landing_behavior` 为 `pause`。可选的 `auto_play` 为布尔值，`bgm_ducking_volume` 为 0 到 1 的数值，未指定的字段沿用模板。检查结果中的 `bgmConfig` 是最终合并值。
 - 两端忽略循环 AudioSource 的 play 请求和 URL 与宿主配乐完全相同的短音效请求。保留普通动作音效。原游戏如有独立播放器、章节切曲或自绘音乐开关，须在兴趣卡适配层停用重复入口，交由宿主管理配乐。引擎独立管理音乐的模板需要单独适配。
 - 真机分别检查长短屏的导航背后、四角、操作区和弹窗。让音乐播放到中段后进入完整页，暂停宿主音乐确认没有残留配乐，确认短音效可单独播放。切后台再返回并反复切关，核对音乐没有重新叠加。
@@ -59,13 +61,13 @@
 - 支持开放域 post 动态自定义模板。核对 config/card-routing.json、feed/feed-card.json 和 SDK 提供的 useCardSafeArea、resolveNavigateMiniProgramEnvType、原生 Button 与 APP_ID。完整页和卡面 ID 必须不同，ContentInfoList 中唯一的目标须为 pages/index/index 并带本作品真实的 HTTPS 分享链接。导出沿用目标模板身份和链接，不会创建工坊项目。
 - 主题色优先取顶层 primaryColor，未配置则沿用模板 PrimaryColor，再缺省用白色。格式为 #RRGGBB。配乐沿用模板 BgMusicUrl 或顶层 bgMusicUrl 指定的已授权 HTTPS 地址。缺失时补齐本游戏配置，不复用其他作品资源。
 - 导出写入 CardRenderMode 数字 1 和沉浸式 schema，移除普通卡专用背景、推荐文案、旧入口，保留并校验 BgmConfig。未编辑的旧 schema 归档在模板 .tmp/creator-card/ 下。若发现旧校验器或冲突，先核对模板版本和本地修改。
-- SDK 安全区决定主体可用范围，主体以整屏横向中线等比适配。默认以主题色铺底。首个子节点为居中、无交互、无子节点和脚本、覆盖设计尺寸的纯 Sprite 时，自动等比铺满底图，超出部分裁切。复杂场景可自行适配背景。卡面仅提供一个「进入完整游戏」原生入口，跳转环境由 SDK 解析，固定热区内播放一次入场和按压反馈。完整页不重复添加入口。
-- policy.immersive 可逐项覆盖。gap 默认 6，须非负。buttonWidth 和 buttonHeight 默认 156、44，按逻辑像素计，宽至少 144 且不小于高，高至少 40，须适合最小目标屏幕。label 默认为「进入完整游戏」，允许 2 至 6 个非空白字符。motion、coverBackground 默认均为 true，可分别关闭入场动画和自动背景铺满。SDK 未给出有效安全区时暂不定位按钮。检查真机按钮有无被互动栏遮住、能否进入本游戏及返回。
+- 同视口下两端采用相同设计比例。SDK 遮挡信息只用于定位原生入口，允许覆盖游戏。默认以主题色铺底。首个子节点为居中、无交互、无子节点和脚本、覆盖设计尺寸的纯 Sprite 时，自动等比铺满底图，超出部分裁切。复杂场景可自行适配背景。卡面仅提供一个「进入完整游戏」原生入口，跳转环境由 SDK 解析，固定热区内播放一次入场和按压反馈。完整页不重复添加入口。
+- policy.immersive 可逐项覆盖。gap 为入口的最小水平边距，默认 6。buttonBottomGap 为按钮底边距作品首行可见文字的距离，默认 8。captionTextInset 为 post 模板文案区上沿到首行文字的留白，默认 28。三项单位均为逻辑像素，须为非负有限数。已测到文字上沿时将留白设为 0。缺少文案区域时以安全区下沿估算，不叠加留白。buttonWidth 和 buttonHeight 默认 156、44，按逻辑像素计，宽至少 144 且不小于高，高至少 40，须适合最小目标屏幕。label 默认为「进入完整游戏」，允许 2 至 6 个非空白字符。motion、coverBackground 默认均为 true，可分别关闭入场动画和自动背景铺满。SDK 未给出有效安全区时暂不定位按钮。检查真机按钮有无被互动栏遮住、能否进入本游戏及返回。
 - 两端包含 WebGL 抗锯齿与缩图多点采样，支持时开启 Canvas 2D 高质量平滑。检查真实后端和设备像素比，尤其是小图标、动画与失去 WebGL 上下文后的画面。仅更新插件不会改写已导出的作品，需重新导出。
 
 ## 从早期版本升级
 
-1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.8.1。
+1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.8.2。
 2. 旧配置未写 cardMode 时也会使用沉浸式。保留普通卡请在导出前设为 classic。检查模板身份、目标链接和音乐，再执行「检查兼容性」及「导出到本地工坊模板」。
 3. 检查卡面只出现一个进入完整游戏按钮。用真机验证导航栏、互动栏、底部文案、跳转环境和返回状态。已有模板若自行注入入口，先去重再导出。
 
@@ -88,7 +90,7 @@
 
 选一种方式即可。公开仓库无需 GitHub 登录。安装前核对下载来源，Release 附件提供 SHA-256 校验值。
 
-下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.8.1.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.8.1.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.8.1.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
+下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.8.2.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.8.2.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.8.2.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
 
 ### 方法一 · 解压安装
 

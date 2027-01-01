@@ -43,7 +43,7 @@ export default function IndexPage() {
     const [session] = useState(() => new CardSession(true, data, scripts, policy, notify/*PERF_ARGS*/))
     // ENTRY_BEGIN
     const [envVersion, setEnvVersion] = useState<NavigateMiniProgramEnvType>()
-    const [position, setPosition] = useState<{left:string, top:string, width:string, height:string} | null>(null)
+    const [position, setPosition] = useState<{left:string, bottom:string, width:string, height:string} | null>(null)
     const entry = policy.immersive
     useCardSafeArea(area => setPosition(session.safeArea(area)))
     // ENTRY_END

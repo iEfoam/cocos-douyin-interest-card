@@ -9,6 +9,7 @@ export class Player {
     clicks=[]
     modules=new Map()
     events=new nodes.Events()
+    viewport=new nodes.Events()
     loaded=new Set()
     running=new Set()
     spare=new Set()
@@ -84,7 +85,7 @@ export class Player {
         return {...nodes,...display,Component:CardComponent,Vec2:Vec,Vec3:Vec,Vec4:Vec,
             _decorator:{ccclass:()=>type=>type,property:(...args)=>args.length>=2?undefined:()=>{}},
             instantiate:nodes.Clone.node,isValid:o=>!!o&&o.isValid!==false,
-            view:{getDesignResolutionSize:()=>this.design,getVisibleSize:()=>this.design},
+            view:Object.assign(this.viewport,{getDesignResolutionSize:()=>this.design,getVisibleSize:()=>this.visibleSize??this.design}),
             sys:{localStorage:storage,interestCard:this.host.sdk},game:this.events,Game:{EVENT_SHOW:'show',EVENT_HIDE:'hide'},
             JsonAsset:class {},AudioClip:class {},AudioSource:class extends CardComponent{
                 volume=1
@@ -152,12 +153,14 @@ export class Player {
         this.damage.reset()
         this.baseDamage?.reset()
         const {width,height}=this.design
-        const {left=0,right=0,top=0,bottom=0}=this.host.insets??{}
-        this.scale=Math.min((w-left-right)/width,(h-top-bottom)/height)
-        this.x=(w+left-right-width*this.scale)/2
-        this.y=(h+top-bottom+height*this.scale)/2
+        // 双端共用原设计适配。长屏多出的空间交给原游戏布局，保留设计坐标原点。
+        this.scale=Math.min(w/width,h/height)
+        this.x=(w-width*this.scale)/2
+        this.y=(h+height*this.scale)/2
+        this.visibleSize=new nodes.Size(w/this.scale,h/this.scale)
         for(const widget of this.root.getComponentsInChildren(Widget))widget.updateAlignment()
-        // 只移动静态底图，始终从原尺寸计算。其他节点与触摸沿用同一安全区矩阵。
+        this.viewport.emit('canvas-resize')
+        // 仅静态背景按可见区域等比覆盖。
         const bg=this.backgroundSprite,cover=this.host.cover
         if(cover&&bg?.isValid&&bg.parent===this.root){
             const factor=Math.max(w/cover.width,h/cover.height)/this.scale

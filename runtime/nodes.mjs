@@ -12,6 +12,8 @@ export class Vec {
 }
 export class Rect {
     constructor(x,y,width,height){Object.assign(this,{x,y,width,height})}
+    get xMin(){return this.x}
+    get yMin(){return this.y}
     get xMax(){return this.x+this.width}
     get yMax(){return this.y+this.height}
     contains(v){return v.x>=this.x&&v.x<=this.xMax&&v.y>=this.y&&v.y<=this.yMax}
@@ -154,6 +156,15 @@ export class UITransform extends CardComponent {
     get contentSize(){return new Size(this.width,this.height)}
     convertToWorldSpaceAR(p,out){return this.node.world(p,out)}
     convertToNodeSpaceAR(p,out){return this.node.local(p,out)}
+    // 关卡布局按父节点坐标测量，不能混入画布比例和祖先位移。
+    getBoundingBox(){
+        const {position,scale,angle}=this.node
+        const rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad)
+        const w=this.width*scale.x,h=this.height*scale.y
+        const x=w*(.5-this.anchorX),y=h*(.5-this.anchorY)
+        const width=Math.abs(w*c)+Math.abs(h*s),height=Math.abs(w*s)+Math.abs(h*c)
+        return new Rect(position.x+x*c-y*s-width/2,position.y+x*s+y*c-height/2,width,height)
+    }
     getBoundingBoxToWorld(){
         const a=this.node.world(new Vec(-this.width*this.anchorX,-this.height*this.anchorY))
         const b=this.node.world(new Vec(this.width*(1-this.anchorX),this.height*(1-this.anchorY)))

@@ -2,6 +2,8 @@
     "immersive": {
         "coverBackground": true,
         "gap": 6,
+        "buttonBottomGap": 8,
+        "captionTextInset": 28,
         "buttonWidth": 156,
         "buttonHeight": 44,
         "label": "进入完整游戏",
