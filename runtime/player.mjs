@@ -75,8 +75,8 @@ export class Player {
         const keys=['enabled','cardUpdatesPaused']
         if(c instanceof nodes.UITransform)keys.push('width','height','anchorX','anchorY')
         if(c instanceof nodes.UIOpacity)keys.push('opacity')
-        if(c instanceof nodes.Label)keys.push('string','fontSize','lineHeight','color','outlineColor','outlineWidth','horizontalAlign','enableOutline')
-        if(c instanceof display.Sprite)keys.push('spriteFrame','color','type')
+        if(c instanceof nodes.Label)keys.push('string','rankName','fontSize','lineHeight','color','outlineColor','outlineWidth','horizontalAlign','enableOutline')
+        if(c instanceof display.Sprite)keys.push('spriteFrame','color','type','rankAvatar')
         if(c instanceof display.Graphics)keys.push('fillColor','strokeColor','lineWidth')
         this.observe(c,keys)
     }
@@ -247,7 +247,7 @@ export class Player {
                 for(const n of root.children){
                     if(!n.active||!n.isValid||paint.exclude?.has(n))continue
                     if(n.getComponent(nodes.Label)?.enabled||n.getComponent(display.Mask)?.enabled||
-                        n.getComponent(display.Graphics)?.enabled||n.getComponent(display.Sprite)?.spriteFrame?.panel)break
+                        n.getComponent(display.Graphics)?.enabled||n.getComponent(display.Sprite)?.rankAvatar||n.getComponent(display.Sprite)?.spriteFrame?.panel)break
                     prefix.push(n)
                     // 一个容器内可能带有文字。留在下一层的节点不跨过容器合批。
                     if(n.children.length)break

@@ -4,7 +4,6 @@ import {FrameDamage} from '../runtime/damage.mjs'
 import {FrameClock,CardBinding,FrameMeter} from './clock.mjs'
 import {CardViewport} from './viewport.mjs'
 import {CardSDK} from './sdk.mjs'
-import {CardCloud} from './cloud.mjs'
 import {Player} from '../runtime/player.mjs'
 import {CardStorage,CardAtlas,CardEffects} from './resources.mjs'
 export class CardSession {
@@ -12,7 +11,6 @@ export class CardSession {
     binding=new CardBinding()
     constructor(face,data,scripts,policy,notify,report){
         this.sdk=new CardSDK(policy.sdk,face)
-        this.sdk.cloud=new CardCloud(this.sdk)
         if(report)this.meter=new FrameMeter(report,policy.sampleIntervalMs,policy.fpsDisplay)
         Object.assign(this,{face,data,scripts,policy,notify})
     }
@@ -27,16 +25,34 @@ export class CardSession {
     }
     // 只改变读数，不唤醒画布。
     setFPS(visible,options){this.meter?.setFPS(visible,options)}
-    attach(api,runtime=api){
+    attach(api,runtime=api,openDatabase){
         if(this.binding.defer(api,()=>{this.dispose();this.api=undefined})||api===this.api)return
         this.dispose()
-        this.sdk.attach(api,runtime)
+        this.sdk.attach(api,runtime,openDatabase)
         this.api=api
         this.start()
     }
     ready(){this.mounted=true;this.start()}
-    show(){this.active=true;this.start()}
-    hide(){this.active=false;this.pause();this.sdk.epoch++}
+    show(){
+        this.active=true
+        this.start()
+        const resume=this.resumeSync
+        this.resumeSync=undefined
+        if(resume){
+            const sync=this.sdk.cloud.sync
+            sync.start(resume).catch(error=>{
+                if(!sync.state&&this.active)resume.onError?.(this.sdk.describe(error))
+            })
+        }
+    }
+    hide(){
+        this.active=false
+        this.pause()
+        const state=this.sdk.cloud.sync.state
+        if(state)this.resumeSync={merge:state.merge,onChange:state.onChange,onError:state.onError}
+        this.sdk.cloud.reset()
+        this.sdk.epoch++
+    }
     start(){
         if(!this.api||!this.active||!this.mounted||this.running)return
         this.running=true
@@ -110,8 +126,17 @@ export class CardSession {
             this.atlas=new CardAtlas(node,this.data.media,policy,()=>this.wake())
             this.audio=new CardEffects(api,this.data.media,policy)
             const storage=new CardStorage(api,this.face?policy.cardNamespace:policy.namespace)
+            this.sdk.cloud.storage=storage
             this.player=new Player({...size,sdk:this.sdk,atlas:this.atlas,wake:()=>this.wake(),storage,audio:this.audio,font:policy.font,
                 image:key=>this.atlas.lookup(key)},this.data,this.scripts)
+        }
+        if(policy.sdk?.profile){
+            const player=this.player
+            player.paint.rankLimit=policy.sdk.rankLimit
+            player.paint.rankImage=()=>node.createImage()
+            player.paint.refreshRank=()=>{
+                if(player===this.player){player.damage.reset();player.changed()}
+            }
         }
         if(remeasure)return
         this.audio.visible(true)
@@ -219,6 +244,6 @@ export class CardSession {
         this.player=this.canvas=this.audio=this.atlas=undefined
         this.painted=false
     }
-    dispose(){this.sdk.dispose();this.pause();this.release()}
+    dispose(){this.resumeSync=undefined;this.sdk.dispose();this.pause();this.release()}
     destroy(){this.binding.pending=undefined;this.active=this.mounted=false;this.dispose();this.api=undefined}
 }

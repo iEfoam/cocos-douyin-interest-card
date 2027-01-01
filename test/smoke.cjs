@@ -70,8 +70,10 @@ export class Counter extends Component {
             ContentInfoList:[{PageIndex:'pages/index/index',PageURL:'https://fixture.invalid/level'}]}
         this.put('template/feed/feed-card.json',this.feed)
         this.put('template/feed/custom-card-schema.json','{}')
+        this.put('template/src/network.ts',"export { request } from '@open-dy/vibecoding-sdk-taro/runtime'")
+        this.put('template/opencard/src/network.ts',"export { request } from '@open-dy/vibecoding-sdk-opencard/interest-card/runtime/opencard'")
         const files={}
-        for(const name of ['feed/feed-card.json','feed/custom-card-schema.json'])
+        for(const name of ['feed/feed-card.json','feed/custom-card-schema.json','src/network.ts','opencard/src/network.ts'])
             files[name]={sha256:require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(this.app,name))).digest('hex')}
         this.put('template/.dycard/manifest.json',{files})
         this.put('template/src/components/custom-nav-space.tsx','')
@@ -190,14 +192,24 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         const landing=()=>fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8')
         assert.doesNotMatch(landing(),/useShareAppMessage|<Button|sdk.receive/)
         assert.equal(fs.existsSync(this.app+'/cloud-database/manifest.json'),false)
-        this.config.sdk={login:true,cloud:true,ranking:true,share:true,challenge:true}
+        this.config.sdk={login:true,cloud:true,ranking:true,profile:true,share:true,challenge:true}
         this.put('card-export.json',this.config)
         assert.equal(run('export').version,'1.0.11')
         assert.match(landing(),/useShareAppMessage/)
+        assert.match(landing(),/setPrompt/)
+        for(const dir of ['src','opencard/src']){
+            const page=fs.readFileSync(this.app+'/'+dir+'/pages/index/index.tsx','utf8')
+            assert.match(page,/getCloudDatabase/)
+            assert.deepEqual(ts.transpileModule(page,{fileName:'index.tsx',reportDiagnostics:true,
+                compilerOptions:{jsx:ts.JsxEmit.React}}).diagnostics.map(e=>e.messageText),[])
+            if(dir!=='src')assert.doesNotMatch(page,/setPrompt/)
+        }
         assert.doesNotMatch(landing(),/<Button/)
         assert.match(fs.readFileSync(this.app+'/src/pages/index/index.config.ts','utf8'),/enableShareAppMessage/)
         assert.doesNotMatch(fs.readFileSync(this.app+'/opencard/src/pages/index/index.tsx','utf8'),/useShareAppMessage|openType="share"/)
         assert.deepEqual(JSON.parse(fs.readFileSync(this.app+'/cloud-database/manifest.json')).collections,['card_progress','card_scores'])
+        const indexes=JSON.parse(fs.readFileSync(this.app+'/cloud-database/indexes/card_scores.json'))
+        assert.deepEqual(indexes.map(i=>i.keys),[{score:-1,player:1},{player:1}])
         const acl=this.app+'/cloud-database/collections/card_progress.json'
         const privateRule=fs.readFileSync(acl,'utf8')
         assert.match(privateRule,/only_creator_read_write/)

@@ -25,7 +25,10 @@ exports.methods={
     exportCard:()=>Commands.run('export',Editor.Project.path)
 }
 if(require.main===module){
-    if(process.argv[2]==='transfer'){
+    if(process.argv[2]==='workshop'){
+        const Workshop=require('./lib/workshop.cjs')
+        console.log(JSON.stringify(new Workshop(process.cwd()).run(process.argv.slice(3))))
+    }else if(process.argv[2]==='transfer'){
         const exporter=new Exporter(process.cwd(),Commands.compiler())
         require('./lib/media.cjs').transfer(exporter,process.argv.slice(3))
             .catch(error=>{console.error(error.message);process.exitCode=1})

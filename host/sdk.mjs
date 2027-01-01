@@ -1,24 +1,33 @@
+import {CardErrors} from './errors.mjs'
+import {CardCloud} from './cloud.mjs'
 // 不创建 UI、不自动授权。卡面仅使用卡面宿主提供的能力。
 export class CardSDK {
     constructor(options,face){
         this.options=options
         this.face=face
         this.epoch=0
+        this.cloud=new CardCloud(this)
     }
-    attach(api,runtime=api){
+    attach(api,runtime=api,openDatabase){
         this.dispose()
         this.api=api
         this.runtime=runtime
+        this.openDatabase=openDatabase
     }
+    describe(error){return CardErrors.describe(error)}
     dispose(){
+        this.cloud.reset()
         this.epoch++
         this.cancelAd?.()
-        this.api=this.runtime=this.pending=this.level=undefined
+        this.openDatabase=this.api=this.runtime=this.pending=this.level=undefined
     }
     supported(key){
         if(!Object.prototype.hasOwnProperty.call(this.options??{},key)||this.options[key]!==true||!this.api)return false
+        if(key==='profile')return this.supported('cloud')&&!!this.cloud.profileAPI
+        if(key==='ranking')return this.supported('cloud')
+        if(key==='cloud')return !!this.options.login&&typeof this.openDatabase==='function'
         const name={favorite:'showFavoriteGuide',follow:'followInterestCardAuthor',subscribe:'requestSubscribeMessage',
-            rewarded:'createRewardedVideoAd',vibration:'vibrateShort',logs:'getBusinessLogManager',login:'login',cloud:'createCloud'}[key]
+            rewarded:'createRewardedVideoAd',vibration:'vibrateShort',logs:'getBusinessLogManager',login:'login'}[key]
         if(!name||this.face&&['follow','favorite','subscribe','rewarded'].includes(key))return false
         try{
             const rt=this.provider(name)
@@ -28,9 +37,9 @@ export class CardSDK {
     provider(name){
         return [this.runtime,this.api].find(rt=>typeof rt?.[name]==='function')
     }
-    async bounded(job){
+    async bounded(job,timeout=this.options.timeoutMs){
         let timer
-        const expiry=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),this.options.timeoutMs)})
+        const expiry=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),timeout)})
         try{return await Promise.race([job,expiry])}finally{clearTimeout(timer)}
     }
     call(name,args){

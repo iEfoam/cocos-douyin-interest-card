@@ -63,6 +63,24 @@ export class Mask extends CardComponent {
 
 // 不读回像素。使用源场景的遮罩、九宫格、字体、透明度和 RG 相对变换。
 export class CanvasRenderer {
+    portraits=new Map()
+    portrait(url){
+        if(!url||!this.rankImage)return
+        if(this.portraits.has(url))return this.portraits.get(url)
+        if(this.portraits.size>=this.rankLimit)this.portraits.delete(this.portraits.keys().next().value)
+        try{
+            const image=this.rankImage()
+            this.portraits.set(url,null)
+            image.onload=()=>{
+                if(!this.portraits.has(url)||!image.width||!image.height)return
+                this.portraits.set(url,image)
+                this.refreshRank()
+            }
+            image.onerror=()=>{}
+            image.src=url
+        }catch{this.portraits.set(url,null)}
+    }
+
     passes=0
     get ctx(){return this.context}
     set ctx(value){
@@ -108,13 +126,13 @@ export class CanvasRenderer {
                     const r=f.rect
                     row.put(f.texture?.key);row.put(r?.x);row.put(r?.y);row.put(r?.width);row.put(r?.height)
                     row.put(f.insetLeft);row.put(f.insetRight);row.put(f.insetTop);row.put(f.insetBottom)
-                    row.color(sp.color);row.put(sp.type)
+                    row.color(sp.color);row.put(sp.type);row.put(sp.rankAvatar)
                     if(!f.panel)row.source=this.keep(sp,f,row)
                     pad=this.materialState(row,sp)||0
                 }
                 row.put(label)
                 if(label){
-                    row.put(l.fontSize);row.put(l.lineHeight);row.put(l.horizontalAlign);row.color(l.color)
+                    row.put(l.rankName);row.put(l.fontSize);row.put(l.lineHeight);row.put(l.horizontalAlign);row.color(l.color)
                     row.put(l.enableOutline);row.color(l.outlineColor);row.put(l.outlineWidth)
                     pad=Math.max(pad,l.fontSize+(l.outlineWidth||0))
                 }
@@ -221,6 +239,18 @@ export class CanvasRenderer {
     localSprite(){return false}
     sprite(sp,x,y,w,h,row){
         const c=this.ctx,f=sp.spriteFrame
+        if(sp.rankAvatar){
+            const image=this.portrait(sp.rankAvatar)
+            if(image){
+                const edge=Math.min(image.width,image.height),size=Math.min(w,h)
+                c.save()
+                try{
+                    c.beginPath();c.arc(x+w/2,y+h/2,size/2,0,Math.PI*2);c.clip()
+                    c.drawImage(image,(image.width-edge)/2,(image.height-edge)/2,edge,edge,x+(w-size)/2,y+(h-size)/2,size,size)
+                    return
+                }catch{this.portraits.set(sp.rankAvatar,null)}finally{c.restore()}
+            }
+        }
         if(f.panel){c.fillStyle=sp.color.css;c.fillRect(x,y,w,h);return}
         const source=row?.source??this.images(f.texture.key)
         if(!source||!sp.color.a)return
@@ -264,6 +294,21 @@ export class CanvasRenderer {
     label(l,x,y,w,h){
         const c=this.ctx
         c.save()
+        if(l.rankName){
+            c.font=l.fontSize+'px '+this.font+', sans-serif'
+            let text=l.string
+            if(c.measureText(text).width>w){
+                const chars=Array.from(text)
+                do{chars.pop();text=chars.join('')+'…'}while(chars.length&&c.measureText(text).width>w)
+            }
+            c.textBaseline='middle';c.textAlign=['left','center','right'][l.horizontalAlign]
+            c.fillStyle=l.color.css
+            const left=x+w*l.horizontalAlign/2,mid=y+h/2
+            if(l.enableOutline){c.strokeStyle=l.outlineColor.css;c.lineWidth=2*l.outlineWidth;c.lineJoin='round';c.strokeText(text,left,mid)}
+            c.fillText(text,left,mid)
+            c.restore()
+            return
+        }
         const style=this.bitmap?l.color.css+'|'+(l.enableOutline?l.outlineColor.css:''):undefined
         let cached=this.metrics.get(l)
         if(!cached||cached.text!==l.string||cached.size!==l.fontSize||cached.style!==style){

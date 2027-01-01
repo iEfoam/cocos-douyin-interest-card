@@ -33,6 +33,16 @@
     "cardBackground": "",
     "copy": {
         "preparing": "正在加载…",
-        "retry": "加载失败，点此重试"
+        "retry": "加载失败，点此重试",
+        "profileTitle": "排行榜名片",
+        "profileNotice": "同意后，我们会保存你的抖音头像和昵称，在兴趣卡和完整游戏的排行榜向所有玩家展示。",
+        "profileHint": "可以随时在游戏名片中恢复匿名。匿名也能上榜。",
+        "profileError": "名片未同步，请重试或继续游戏。",
+        "profileShare": "同意并公开",
+        "profileUpdate": "更新头像和昵称",
+        "profileHide": "恢复匿名",
+        "profileSkip": "暂不授权",
+        "profileCancel": "关闭",
+        "profileBusy": "正在处理…"
     }
 }

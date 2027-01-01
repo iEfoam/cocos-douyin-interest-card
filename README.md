@@ -4,6 +4,64 @@
 
 [安装方法](#安装) · [公开发行版本](https://github.com/iEfoam/cocos-douyin-interest-card/releases) · [首次接入](#第一次接入)
 
+## 0.9.0 接入指南
+
+按需启用。升级前保留游戏适配器和配置，检查模板双端 `src/network.ts` 的官方 SDK 导出。插件复用模板的 `getCloudDatabase`，卡面传入 taro，完整页沿用模板默认宿主。遇到不认识的导出形式请先人工核对，禁止直接替换模板。未开启云能力时保留本地存档，不注入云入口。
+
+在游戏 `card-export.json` 顶层增加以下配置即可导出带公开名片能力的版本。开关不会替玩家同意授权。需先完成目标作品的云环境、权限和索引设置。
+
+```json
+{
+  "sdk": {
+    "login": true, "cloud": true, "ranking": true, "profile": true,
+    "rankLimit": 20, "rankPageLimit": 20, "profilePromptLimit": 0
+  }
+}
+```
+
+### 用户资料和排行榜
+
+下面的 cloud 指 `sys.interestCard.cloud`，仅在导出运行时可用。原生 Creator 项目应在平台适配层判断能力。
+
+| 调用 | 行为 |
+| --- | --- |
+| `await cloud.load()` | 返回私有记录 owner、快照和会话 token。owner 只用于本人校验，不展示、不记录到日志 |
+| `cloud.user` | 加载后返回本人标识和已同意展示的资料，未加载时为空。隐藏或切换会话后重新读取 |
+| `cloud.canManage`、`cloud.openProfile(owner, false, refresh)` | 完整页名片入口。玩家主动点击确认才调用 getUserProfile，支持取消、更新和恢复匿名。refresh 用于重载榜单 |
+| `cloud.bindProfile(row, label, sprite)` | 绑定现有 Label 和带占位图的 Sprite。长昵称省略，头像圆形裁切，缺少资料或图片加载失败时使用占位图。翻页和回收时重新绑定，可传空行清除 |
+| `await cloud.submit(score, token)` | 返回个人最高分。计分由游戏决定，例如累计星数或已通关数。使用最近一次加载或写入返回的 token |
+| `await cloud.page(1)` | 返回 page、rows、hasMore。每行含 rank、score、mine，可选 nickname、avatar。页码从 1 开始。旧版 leaders() 保持 score、mine 契约 |
+| `await cloud.myRank()` | 返回 row 和 complete。空行且 complete 为 false 表示查询未覆盖全部数据，不能显示为未上榜 |
+
+profile 默认关闭，依赖 ranking。启用时应在完整页提供可重复打开的名片入口。第二个参数为 true 时仅展示提示，每个本机账号受 profilePromptLimit 限制，默认 0，可设 0 至 2。profileTimeoutMs 为资料授权等待毫秒数，默认 90000，范围 1 至 2147483647。界面文案由 policy.copy 下的 profile 系列字段控制。关闭开关不会删除已经公开的资料，停用前先处理撤回。
+
+rankLimit 和 rankPageLimit 各自默认 20，范围 1 至 100。前者是每页条数，后者限制单次扫描页数。按分数降序、匿名玩家键升序排列，重复玩家只算最高分。同分使用顺序名次。达到上限或宿主不支持 skip 时 hasMore 可为 null。数据变化可能改变分页，榜单不作为高价值发奖依据。
+
+### 云存档同步与错误处理
+
+自动同步和手动 load/save 选择一种写入方式。游戏自己验证版本、道具和关卡规则，避免同时运行原项目和插件的写入队列。
+
+1. 在账号可用后调用 `await cloud.sync.start({onChange, onError, merge})`，回调均可选。首次无云档返回 null。onChange 接收恢复或写入后的快照。冷启动无法识别账号时继续使用原本机存档，联网后重新 start，不自动认领匿名进度。
+2. 在进度变化时调用 `await cloud.sync.save(snapshot)`。只提交完整、可 JSON 序列化的非空快照。先写入按端、应用、环境和账号隔离的本机队列，再合并连续更新。写入失败检查 pending 和本机存储，不要清空原存档。
+3. 在支持网络监听的宿主上，恢复联网时自动尝试补传。返回前台重新识别账号。也可调用 `await cloud.sync.flush()`。版本冲突默认拒绝覆盖，保留待写内容。merge(local, remote) 返回游戏校验后的快照，返回 null 保留冲突。不要合并发奖次数或相加货币。
+4. 捕获异常后用 `sys.interestCard.describe(error)` 获取 code、message 和 retryable。登录、环境绑定、权限、取消、会话变更、冲突、存储、无效数据、功能关闭、超时及网络错误分别处理。仅网络和超时标记可重试。向玩家展示 message，不展示宿主原始错误或账号信息。
+
+### 工坊命令
+
+在游戏根目录执行，先设置 INTEREST_CARD_CLI_JS 为官方 CLI 的 Node 入口绝对路径，创建和上传还需设置实际调用方 INTEREST_CARD_AGENT 与 INTEREST_CARD_MODEL。以下为独立命令，按需逐条执行。创建会产生新作品，push 会写入开发版。仅在获得相应授权后调用。插件不会自动提审、发布或创建数据库。
+
+```sh
+PLUGIN=extensions/douyin-interest-card
+node "$PLUGIN/main.cjs" workshop create "作品名"
+node "$PLUGIN/main.cjs" workshop status
+node "$PLUGIN/main.cjs" workshop push "版本说明"
+node "$PLUGIN/main.cjs" workshop verify
+node "$PLUGIN/main.cjs" workshop verify full
+node "$PLUGIN/main.cjs" workshop preview "$PWD/preview.png"
+```
+
+已有作品跳过 create。新建后核对返回的项目 ID 和状态，用官方 CLI 拉取模板并绑定，完成素材转存和本地 export 后才能 push。名称和说明限 1 至 20 个字符。检查登录态、工坊 ID、导出摘要和变更列表，拒绝额外文件、未完成提交和冲突。仅自动识别已按原清单归档的旧卡面协议删除。状态不明时先核对工坊，避免重复创建或上传。检查通过后再取码，指定新 PNG 绝对路径，默认个人作品场景且关闭调试控制台。返回图片位置与过期时间，不打印二维码载荷。
+
 ## 0.8.2 全屏布局与宿主配乐
 
 使用本版安装包或源码安装后重新导出。已安装的项目不会自动更新。保留项目专用的适配器和配置，先检查本地差异。
@@ -49,7 +107,7 @@
 
 ### 云端接入和回退
 
-使用工坊原生 cloud-database 清单版本 1，仅在启用时追加集合声明，不部署实际数据库。card_progress 为仅创建者读写，存储匿名 player、revision 及完整 JSON 快照 snapshot。card_scores 为公开读、创建者写，仅写匿名 player 和最高 score。现有同名集合须先核实归属和权限。保留原集合，不直接套用其他游戏结构。开发与正式环境按宿主身份、环境和注入的云环境 ID 分开选择，缺失、串用或审核环境拒绝操作。先在开发环境验证真实双端账号映射和权限，再单独验收正式环境。关闭开关后原集合及记录保留，回退时恢复旧配置与适配层并重导。
+沿用工坊 cloud-database 清单版本 1。card_progress 仅创建者读写，保留匿名 player、revision、完整 JSON 快照 snapshot，按授权增加可选 nickname 和 avatar。card_scores 公开读、创建者写，含匿名 player、最高 score 和经同意的展示资料，撤回时清空展示字段。榜单新增 score 降序与 player 升序的复合索引及 player 查询索引，保留已有索引，拒绝同名冲突。只导出声明，不执行远端数据迁移。升级前核对存量集合归属、权限与历史数据，开发库先验证，正式库独立验收。回退时恢复旧插件和配置，保留原数据与索引。
 
 游戏在需要读取进度时调用 await sdk.cloud.load()，取得 {snapshot, token}。首次 snapshot 为 null。游戏应先按自身版本和规则验证快照，再决定是否应用。每次写入调用 await sdk.cloud.save(snapshot, token)，使用返回的新 token。快照应是可 JSON 序列化且非空的完整进度，令牌仅在当前会话有效。切换账号、恢复前台或发生冲突后重新加载，不盲目覆盖。两端通过同一私有集合交接进度，保持本机存储隔离。跨设备并发首次创建与高价值成绩需要业务服务端做唯一性及可信校验，客户端榜单仅供展示。
 
@@ -67,7 +125,7 @@
 
 ## 从早期版本升级
 
-1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.8.2。
+1. 保存原工程的 card-export.json，提交或保存模板手工修改。按下方安装方式完整替换插件，重启 Creator，确认扩展版本为 0.9.0。
 2. 旧配置未写 cardMode 时也会使用沉浸式。保留普通卡请在导出前设为 classic。检查模板身份、目标链接和音乐，再执行「检查兼容性」及「导出到本地工坊模板」。
 3. 检查卡面只出现一个进入完整游戏按钮。用真机验证导航栏、互动栏、底部文案、跳转环境和返回状态。已有模板若自行注入入口，先去重再导出。
 
@@ -90,7 +148,7 @@
 
 选一种方式即可。公开仓库无需 GitHub 登录。安装前核对下载来源，Release 附件提供 SHA-256 校验值。
 
-下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.8.2.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.8.2.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.8.2.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
+下载后可在 ZIP 所在目录核对文件。macOS 使用 `shasum -a 256 douyin-interest-card-v0.9.0.zip`，Linux 使用 `sha256sum douyin-interest-card-v0.9.0.zip`，Windows PowerShell 使用 `Get-FileHash .\douyin-interest-card-v0.9.0.zip -Algorithm SHA256`。请与同一版本附件 `SHA256SUMS.txt` 的摘要比对，一致后再安装。
 
 ### 方法一 · 解压安装
 
@@ -273,6 +331,8 @@ session.setFPS(true, { position: 'top-left', opacity: 0.5 })
 ```sh
 node test/power.mjs
 node test/sdk.mjs
+node test/profile.cjs
+node test/workshop.cjs
 node test/smoke.cjs
 ```
 
