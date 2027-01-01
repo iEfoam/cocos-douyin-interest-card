@@ -89,6 +89,8 @@ export class CardEffects {
         if(loop||this.hidden||!this.unlocked||!this.api.createInnerAudioContext)return
         try {
             const url=this.media[key].url
+            // 项目脚本可能用 playOneShot 误播宿主同一首音乐。
+            if(this.policy.hostMusicUrl&&url===this.policy.hostMusicUrl)return
             let track=this.tracks.get(key)
             if(!track){
                 if(this.tracks.size>=this.policy.voiceLimit)this.drop(this.tracks.keys().next().value)

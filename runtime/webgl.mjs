@@ -206,7 +206,7 @@ export class SpriteLayer {
                 schedule(attempt+1,policy.queryDelay)
                 try{
                     const q=api.createSelectorQuery()
-                    for(const name of selectors)q.select(name).fields({node:true,size:true,rect:true})
+                    for(const name of selectors)q.select(name).fields({node:name!=='#cardnav',size:true,rect:true})
                     q.exec(rows=>{
                         if(closed||ticket!==serial||!rows?.[0]?.node)return
                         const {width,height}=rows[0]

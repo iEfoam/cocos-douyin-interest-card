@@ -39,9 +39,10 @@ export default function IndexPage() {
     useUnload(() => session.destroy())
     useEffect(() => () => session.destroy(), [session])
     return (
-        <View className="relative flex h-screen w-full flex-col overflow-hidden bg-white">
-            <CustomNavSpace />
-            <View catchMove className="relative flex-1 w-full overflow-hidden"
+        <View className="relative flex h-screen w-full flex-col overflow-hidden"
+            style={{backgroundColor:policy.landingColor}}>
+            <View id="cardnav" className="w-full shrink-0"><CustomNavSpace /></View>
+            <View catchMove className="absolute inset-0 h-full w-full overflow-hidden"
                 style={{touchAction: 'none', overscrollBehavior: 'none'}}>
             <Canvas id="cardgameGL" canvasId="cardgameGL" type="webgl" className="absolute inset-0 h-full w-full"
                 style={{pointerEvents: 'none'}} />
@@ -51,12 +52,12 @@ export default function IndexPage() {
                 onTouchMove={event => session.touch('move', event)}
                 onTouchEnd={event => session.touch('end', event)}
                 onTouchCancel={event => session.touch('cancel', event)} />
-            {/* BUTTON_BEGIN */}
-            {!message && <Button openType="share">{policy.sdk.shareLabel}</Button>}
-            {/* BUTTON_END */}
             {!!message && <View className="absolute inset-0 flex items-center justify-center bg-amber-50 font-bold text-amber-950"
                 onClick={() => session.retry()}><Text>{message}</Text></View>}
             </View>
+            {/* BUTTON_BEGIN */}
+            {!message && <View className="relative"><Button openType="share">{policy.sdk.shareLabel}</Button></View>}
+            {/* BUTTON_END */}
         </View>
     )
 }

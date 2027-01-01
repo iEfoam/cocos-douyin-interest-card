@@ -88,9 +88,11 @@ export class Player {
             sys:{localStorage:storage,interestCard:this.host.sdk},game:this.events,Game:{EVENT_SHOW:'show',EVENT_HIDE:'hide'},
             JsonAsset:class {},AudioClip:class {},AudioSource:class extends CardComponent{
                 volume=1
-                play(){this.playOneShot(this.clip)}
+                // 宿主接管循环配乐。不能将循环请求降级为一次完整的单曲播放。
+                loop=false
+                play(){if(!this.loop&&this.clip)this.playOneShot(this.clip)}
                 playOneShot(clip,scale=1){audio.play(clip.key,this.volume*scale,false)}
-                stop(){audio.stop(this.clip.key)}
+                stop(){if(this.clip&&!this.loop)audio.stop(this.clip.key)}
             }}
     }
     load(id){

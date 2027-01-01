@@ -93,6 +93,15 @@ export class Counter extends Component {
         assert.doesNotMatch(classic.get('opencard/src/pages/index/index.tsx'),/useCardSafeArea|navigateToMiniProgram|entry.color/)
         assert.match(classic.get('opencard/src/pages/index/index.css'),/widget-border/)
         this.put('card-export.json',this.config)
+        this.put('card-export.json',{...this.config,primaryColor:'#201633',bgmConfig:{auto_play:false}})
+        this.put('template/feed/feed-card.json',{...this.feed,BgmConfig:{landing_behavior:'pause',bgm_ducking_volume:0}})
+        const dark=exporter.render(exporter.inspect())
+        assert.match(dark.get('src/pages/index/index.config.ts'),/"navigationBarTextStyle":"white"/)
+        assert.deepEqual(JSON.parse(dark.get('feed/feed-card.json')).BgmConfig,
+            {landing_behavior:'pause',auto_play:false,bgm_ducking_volume:0})
+        for(const base of ['src/','opencard/src/'])
+            assert.equal(JSON.parse(dark.get(base+'cardgame/host/policy.json')).hostMusicUrl,this.feed.BgMusicUrl)
+        this.put('card-export.json',this.config)
         for(const override of [{AppID:'card'},{CardRenderMode:'1'},{ContentInfoList:[]},{BgMusicUrl:''}]){
             this.put('template/feed/feed-card.json',{...this.feed,...override})
             assert.throws(()=>run('check'),/AppID|沉浸式|PageIndex|背景音乐/)
@@ -139,7 +148,10 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         assert.equal(run('export').version,'1.0.9')
         assert.doesNotMatch(fs.readFileSync(this.app+'/opencard/src/pages/index/index.tsx','utf8'),/cardgame-meter|reportFPS/)
         const feed=JSON.parse(fs.readFileSync(this.app+'/feed/feed-card.json'))
-        const expected={...this.feed,PrimaryColor:'#FFFFFF',CardRenderMode:1,Button:'进入完整游戏'}
+        const landingPage=fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8')
+        assert.match(landingPage,/id="cardnav".*<CustomNavSpace/)
+        assert.match(landingPage,/catchMove className="absolute inset-0 h-full w-full overflow-hidden"/)
+        const expected={...this.feed,BgmConfig:{landing_behavior:'continue'},PrimaryColor:'#FFFFFF',CardRenderMode:1,Button:'进入完整游戏'}
         delete expected.CustomDetailEntryButton
         assert.deepEqual(feed,expected)
         assert.ok(!fs.existsSync(this.app+'/feed/custom-card-schema.json'))
@@ -190,6 +202,16 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
         fs.writeFileSync(acl,privateRule.replace('only_creator_read_write','all_read_creator_write'))
         assert.throws(()=>run('export'),/权限冲突/)
         fs.writeFileSync(acl,privateRule)
+        // 独立导出含纯背景的场景，验证浏览器真实绘制覆盖导航区域。
+        this.scene[0]._children.unshift({__id__:this.scene.length})
+        this.scene.push({...this.scene[4],_name:'Sky',_components:[{__id__:18},{__id__:19}]},
+            this.scene[2],{__type__:'cc.Sprite',_spriteFrame:{__uuid__:'picture@frame'}})
+        this.put('assets/Play.scene',this.scene)
+        this.put('card-export.json',{...this.config,policy:{}})
+        const full=exporter.inspect()
+        assert.equal(full.summary.landingBackground,'cover')
+        const rendered=exporter.render(full)
+        this.sky={data:JSON.parse(rendered.get('src/cardgame/data.json')),policy:JSON.parse(rendered.get('src/cardgame/host/policy.json'))}
         this.put('template/src/pages/index/index.tsx','manual')
         assert.throws(()=>run('export'),/手动修改/)
         assert.equal(fs.readFileSync(this.app+'/src/pages/index/index.tsx','utf8'),'manual')
@@ -259,14 +281,15 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                 return route.fulfill({path:path.join(this.app,rel),contentType:rel.endsWith('js')?'text/javascript':'application/json'})
             })
             await page.goto('http://localhost/')
-            const checks=await page.evaluate(async()=>{
+            const checks=await page.evaluate(async sky=>{
                 const store=new Map(),out=[]
-                for(const face of [true,false]){
+                for(const mode of ['card','landing','sky']){
+                    const face=mode==='card'
                     const base=face?'/opencard/src/cardgame/':'/src/cardgame/'
                     const {CardSession}=await import(base+'host/session.js')
                     const {scripts}=await import(base+'scripts.js')
-                    const data=await (await fetch(base+'data.json')).json()
-                    const policy=await (await fetch(base+'host/policy.json')).json()
+                    const data=mode==='sky'?sky.data:await (await fetch(base+'data.json')).json()
+                    const policy=mode==='sky'?sky.policy:await (await fetch(base+'host/policy.json')).json()
                     const node=document.querySelector('canvas'),back=node.cloneNode()
                     node.createImage=()=>new Image()
                     const pixel=document.createElement('canvas')
@@ -274,14 +297,22 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                     pixel.getContext('2d').fillRect(0,0,1,1)
                     data.media[0].url=pixel.toDataURL()
                     const api={getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),
-                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height:640,left:12,top:20},{node:back,width:360,height:640}])}})}
+                        createSelectorQuery:()=>({select(){return this},fields(){},exec(fn){fn([{node,width:360,height:640,left:12,top:20},{node:back,width:360,height:640},...(face?[]:[{top:20,height:64}])])}})}
                     let ready
                     const wait=new Promise(resolve=>ready=resolve)
                     const s=new CardSession(face,data,scripts,policy,msg=>ready(msg))
                     s.attach(api);s.ready();s.show()
                     if(await Promise.race([wait,new Promise(resolve=>setTimeout(()=>resolve('timeout'),2500))]))throw Error('首帧失败')
                     if(s.player.modules.get('cc').sys.interestCard!==s.sdk||!s.sdk.cloud)throw Error('SDK 未传给游戏')
-                    const alpha=node.getContext('2d').getImageData(120,200,1,1).data[3]
+                    // 落地页 64px 导航下的可用高度为 576，图标中心在 (126,244)。
+                    const ctx=node.getContext('2d')
+                    const alpha=ctx.getImageData(face?120:126,face?200:244,1,1).data[3]
+                    if(mode==='sky'){
+                        for(const x of [0,359])for(const y of [0,639])
+                            if(!ctx.getImageData(x,y,1,1).data[3])throw Error('背景未覆盖 '+x+','+y)
+                        s.destroy()
+                        continue
+                    }
                     if(face){
                         if(s.player.bottom?.name!=='Tap'||!s.player.host.backdrop)throw Error('底层未启用')
                         if(!back.getContext('2d').getImageData(100,275,160,90).data.some(v=>v))throw Error('底层未呈现')
@@ -295,7 +326,10 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                         if(node.getContext('2d').imageSmoothingQuality!=='high')throw Error('2D 平滑未恢复')
                         s.click({detail:{x:192,y:20+player.y-320*player.scale}})
                     }
-                    else for(const type of ['start','end'])s.touch(type,{changedTouches:[{x:180,y:320}]})
+                    else {
+                        if(s.player.host.insets.top!==64)throw Error('导航区未避让')
+                        for(const type of ['start','end'])s.touch(type,{changedTouches:[{x:180,y:352}]})
+                    }
                     s.hide();s.show()
                     if(store.get((face?policy.cardNamespace:policy.namespace)+'button')!=='ok')throw Error('编辑器事件未触发')
                     out.push([alpha,store.get((face?policy.cardNamespace:policy.namespace)+'score'),store.size])
@@ -303,7 +337,7 @@ console.log(JSON.stringify({ok:true,data:{projectId:'test-card',url:'https://fix
                     if(s.running||s.player)throw Error('未释放')
                 }
                 return out
-            })
+            },this.sky)
             assert.deepEqual(checks,[[255,'1',2],[255,'1',4]])
             console.log('PASS Chrome',checks)
             if(process.argv.includes('--metal')){

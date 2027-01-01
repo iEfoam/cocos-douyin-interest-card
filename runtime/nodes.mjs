@@ -27,10 +27,10 @@ export class SafeViewport {
         const inset=n=>Number.isFinite(n)?Math.max(0,n):0
         const insets={
             left:inset(safe?.left-left),right:inset(left+width-safe?.right),
-            top:inset(safe?.top-top-navHeight),bottom:inset(top+height-safe?.bottom)
+            top:Math.max(navHeight,inset(safe?.top-top)),bottom:inset(top+height-safe?.bottom)
         }
         if(insets.left+insets.right>=width)insets.left=insets.right=0
-        if(insets.top+insets.bottom>=height-navHeight)insets.top=insets.bottom=0
+        if(insets.top+insets.bottom>=height){insets.top=navHeight;insets.bottom=0}
         return {navHeight,insets}
     }
     // 返回以可见区域中心为原点的父节点局部坐标，间距使用宿主逻辑像素。

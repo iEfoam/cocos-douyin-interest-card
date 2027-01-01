@@ -33,6 +33,31 @@
       "type": "string",
       "pattern": "^https://"
     },
+    "BgmConfig": {
+      "type": "object",
+      "description": "Feed 与落地页共用的背景音乐策略。新项目显式写入 auto_play: true、landing_behavior: pause、bgm_ducking_volume: 0.2；存量缺省由宿主按匹配规则处理。",
+      "additionalProperties": false,
+      "properties": {
+        "auto_play": {
+          "type": "boolean",
+          "description": "Feed 卡取得播放权后是否自动起播。false 不禁止手动播放。"
+        },
+        "landing_behavior": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "pause"
+          ],
+          "description": "进入落地页时，continue 延续正在播放的背景音乐，pause 暂停；continue 不主动起播。"
+        },
+        "bgm_ducking_volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "内部音频播放期间，两端共用的 BGM 音量比例；0 静音但保留进度，1 不压低。"
+        }
+      }
+    },
     "Button": {
       "type": "string",
       "minLength": 2,

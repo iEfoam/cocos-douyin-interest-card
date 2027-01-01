@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import {FrameClock,FrameMeter,CardBinding} from '../host/clock.mjs'
 import {FrameDamage} from '../runtime/damage.mjs'
 import {CardSession} from '../host/session.mjs'
-import {CardAtlas} from '../host/resources.mjs'
+import {CardAtlas,CardEffects} from '../host/resources.mjs'
 import {SafeViewport,Node,UITransform,Label} from '../runtime/nodes.mjs'
 const policy=JSON.parse(fs.readFileSync(new URL('../host/policy.json',import.meta.url)))
 const {CardViewport}=await import('../host/viewport.mjs')
@@ -35,10 +35,45 @@ assert.equal(CardViewport.measure({},policy.immersive),null)
 const screen={safeArea:{top:47,left:0,right:390,bottom:810}}
 const full=SafeViewport.measure({width:390,height:844,navHeight:89},screen)
 const below=SafeViewport.measure({width:390,height:755,top:89},screen)
-assert.deepEqual(full.insets,{left:0,right:0,top:0,bottom:34})
-assert.deepEqual(below.insets,full.insets)
-assert.deepEqual(SafeViewport.vertical(755,.5,full.insets,10),{top:735,center:34,half:701})
+assert.deepEqual(full.insets,{left:0,right:0,top:89,bottom:34})
+assert.deepEqual(below.insets,{left:0,right:0,top:0,bottom:34})
+assert.deepEqual(SafeViewport.vertical(755,.5,below.insets,10),{top:735,center:34,half:701})
 assert.equal(SafeViewport.measure({width:390,height:844},screen,89).navHeight,89)
+// 复用完整页旧内容矩形，只扩展背景。安全区和导航重叠不能重复扣除。
+for(const [width,height,nav,bottom] of [[393,852,101,34],[320,568,44,0],[390,844,89,34]]){
+    const info={safeArea:{top:nav/2,bottom:height-bottom}}
+    const session=new CardSession(false,{}, {},policy,()=>{})
+    session.measureNav({height},{height:nav})
+    layout.host.insets=SafeViewport.measure({width,height:height-nav,top:nav},info).insets
+    Player.prototype.resize.call(layout,width,height-nav)
+    const old=[layout.x,layout.y+nav,layout.scale]
+    layout.host.insets=SafeViewport.measure({width,height},info,session.navHeight).insets
+    Player.prototype.resize.call(layout,width,height)
+    assert.deepEqual([layout.x,layout.y,layout.scale],old)
+    assert.ok(640*bg.scale.y*layout.scale>=height-.001)
+    assert.ok(Math.abs(layout.y-(320+bg.position.y)*layout.scale-height/2)<.001)
+}
+for(const bad of [null,[],{auto_play:0},{landing_behavior:'loop'},{bgm_ducking_volume:1.1},{unknown:true}])
+    assert.throws(()=>Immersive.music({},bad),/BgmConfig/)
+for(const face of [true,false]){
+    const played=[]
+    const audio=new CardEffects({createInnerAudioContext:()=>({play(){played.push(this.src)},stop(){},destroy(){}})},
+        [{url:'theme'},{url:'other'},{url:'tap'}],{...policy,hostMusicUrl:'theme'})
+    audio.unlocked=true
+    const {AudioSource}=Player.prototype.api.call({host:{audio,sdk:{face}}})
+    const source=new AudioSource()
+    source.loop=true
+    source.clip={key:1}
+    source.play()
+    source.playOneShot({key:0})
+    source.playOneShot({key:2})
+    audio.visible(false)
+    source.playOneShot({key:2})
+    audio.visible(true)
+    source.play()
+    assert.deepEqual(played,['tap'])
+    audio.destroy()
+}
 class Fixture {
     pending=new Map()
     now=0
